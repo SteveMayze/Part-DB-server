@@ -1,0 +1,141 @@
+# CLAUDE.md: ground rules for this fork of Part-DB
+
+This repository is a **personal deployment fork** of upstream Part-DB (`https://github.com/Part-DB/Part-DB-server`).
+Its purpose is to run Part-DB on a small home server (`<server-host>`) as a **rootless Podman container managed by a
+Quadlet**, using the **shared PostgreSQL** that already runs there, behind the existing reverse proxy, with application
+files under `/u01/apps` and data under `/u01/data`.
+
+The fork carries **deployment files and documentation only**. Application code is upstream's; changing it is avoided.
+For any work on upstream code, upstream's own agent rules apply as well: @AGENTS.md
+
+> Note: upstream's `.gitignore` lists `CLAUDE.md`. This file is tracked on purpose with `git add -f CLAUDE.md`.
+> Do **not** edit `.gitignore` to change that (see rule 2). Once tracked, the ignore entry has no effect on it.
+
+The owner has little Podman and Linux administration experience. Explain every concept in plain language the first time
+it appears, give each command with a one-line "what this does", and say what normal output looks like and what to do if
+it fails.
+
+## 1. Privacy and secrets (highest priority)
+
+The fork is **public**. Nothing personal or identifying may appear in any tracked file, commit message, branch name,
+test fixture, log excerpt or report.
+
+Never commit, print or paste into a report:
+- passwords, tokens, API keys, `APP_SECRET`, database URLs with a password, SSH keys, the sudo password;
+- real host names, domain names, IP or MAC addresses, user names, e-mail addresses, the GitHub account name of the fork,
+  names of the owner's NAS or other devices, serial numbers;
+- anything from the server's data folders, database dumps or backups.
+
+Rules:
+1. **Tokens, not real values.** Tracked files use the tokens below. Real values live only in `local/` (never tracked,
+   excluded through `.git/info/exclude`, not through `.gitignore`).
+
+   | Token | Meaning | Example value allowed in docs |
+   |---|---|---|
+   | `<server-host>` | DNS name of the home server | `server.example.internal` |
+   | `<server-ip>` | its LAN address | `192.0.2.10` (RFC 5737 documentation range) |
+   | `<service-user>` | the rootless Linux user that runs all containers | `svc-apps` |
+   | `<admin-user>` | the owner's sudo-capable login | `example-admin` |
+   | `<fork-owner>` | GitHub account that owns this fork | `example-owner` |
+   | `<gateway-repo>` | the repository that owns the reverse proxy and the shared PostgreSQL | `home-gateway` |
+   | `<old-app-repo>` | the owner's earlier, self-written parts app (being decommissioned) | `parts-db` |
+   | `<backup-target>` | the offsite backup target (NAS) | `nas.example.internal` |
+
+   Only the example values in the right-hand column, `example.com/.org/.net/.invalid/.internal` names and the
+   `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24` ranges may appear in tracked files.
+   Generic paths (`/u01/apps`, `/u01/data`), container, network, database and secret names are not identifying and may be used.
+2. `local/tokens.env` maps each token to its real value (created by the owner, see `docs/fork/README.md`). Scripts and
+   playbooks read real values from `local/` at run time; they never write them into tracked files.
+3. Secrets are generated **on the server** (Podman secrets) and travel only through pipes. Never on a command line that
+   ends up in shell history or logs, never in a unit file, never in an `Environment=` line (`no_log: true` in Ansible).
+4. A pre-commit hook (installed in P0) runs a secret scanner (`gitleaks`) and a token check that refuses any staged
+   line containing a real value from `local/tokens.env`. A finding blocks the commit. Never bypass it with `--no-verify`.
+5. Reports and command output shown to the owner are scrubbed first (addresses, user names, anything key-like).
+   Never print `systemctl cat`, unit files, `podman inspect` or `env` output unfiltered.
+6. If something sensitive is ever committed or pushed: stop and tell the owner. Do not try to hide it with a new commit.
+   Rewriting history and rotating the secret are the owner's decisions.
+
+## 2. Stay backward compatible with upstream
+
+- **Prefer new files over edits.** Fork-only material lives in new paths that upstream does not use:
+  `CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`. Do not use the names `scripts/`, `db/`, `docker-data/`
+  or `docker-compose.yaml`: upstream's `.gitignore` ignores them.
+- **Do not edit upstream-tracked files** (code, `config/`, `.env`, `Dockerfile`, `.gitignore`, `.github/workflows/`,
+  `composer.*`, `package.json`, upstream docs). If a change is truly unavoidable it must (a) keep upstream's default
+  behaviour unchanged when the fork's settings are absent, (b) be as small as possible, (c) be listed in
+  `docs/fork/FORK_CHANGES.md` with the reason, and (d) be approved by the owner first.
+- Configure Part-DB only through what upstream already supports: environment variables, Podman secrets, mounted
+  volumes and the official image `docker.io/jbtronics/part-db1` pinned to a release tag (and digest).
+- Check before finishing any phase: `git diff --stat upstream/master...HEAD` lists only fork-only paths, or exactly
+  the files in `FORK_CHANGES.md`.
+
+## 3. Never toward upstream
+
+- **Never open a pull request, issue or comment against `Part-DB/Part-DB-server`** (or any other upstream repository),
+  and never push to it. No exceptions, also not "just a draft".
+- The `upstream` remote is fetch-only: its push URL is set to an invalid value (`git remote set-url --push upstream DISABLED`).
+- `gh` is pinned to the fork: `gh repo set-default <fork-owner>/Part-DB-server`. Every `gh pr create` names the fork
+  explicitly: `--repo <fork-owner>/Part-DB-server --base deploy`. If a command would target upstream, stop and ask.
+- GitHub Actions stay **disabled** in the fork (repository setting). Upstream's workflows would try to publish to
+  upstream's Docker Hub account and fail. Never edit upstream workflow files to "fix" them.
+
+## 4. Branches and the upstream sync workflow
+
+- `master` is an **exact mirror** of `upstream/master`. No fork commits ever land on it; it only moves by fast-forward.
+- `deploy` is the fork's working branch (GitHub default branch of the fork): `master` plus fork-only commits.
+  Feature work happens on short branches off `deploy` (`feat/...`, `docs/...`) merged back by PR **inside the fork**.
+- Sync (also scripted in `deploy/podman/bin/sync-upstream.sh` from P0 on):
+
+      git fetch upstream --tags --prune
+      git switch master
+      git merge --ff-only upstream/master      # fails loudly if master ever diverged: stop and ask
+      git push origin master --tags
+      git switch deploy
+      git merge --no-ff master -m "Merge upstream master (<version>)"
+      git push origin deploy
+
+  Use merge, never rebase, on `deploy` (it is published). Because the fork only adds files, a conflict means an
+  upstream file was changed: resolve in favour of upstream and re-apply the fork change from `FORK_CHANGES.md`.
+- Syncing the fork does **not** change the running server: the deployed version is the pinned image tag in
+  `deploy/podman/group_vars/all.yml`. Upgrading is a separate, deliberate step (see `docs/fork/upgrade.md`).
+
+## 5. Who owns what
+
+- `<gateway-repo>` owns the reverse proxy (Caddy), the `gateway` and `db` networks, the one `postgres` container,
+  creating databases, roles and their password secrets, nightly dumps and the offsite backup. **This repository
+  contains no Caddy configuration and never creates or drops databases or roles.** What Part-DB needs from the
+  gateway is written as a request document (`docs/prompts/GATEWAY-REQUEST-PART-DB.md`) that the owner runs in a
+  session in that repository, under its own rules.
+- `<old-app-repo>` (the earlier self-written parts app) is being decommissioned; its data has no value.
+- This repository owns: the Part-DB container unit, its secrets `partdb-app-secret` and `partdb-database-url`, its
+  folders `/u01/apps/part-db` and `/u01/data/part-db`, and its attachment backup.
+
+## 6. How to work
+
+- One phase at a time (`docs/prompts/PART-DB-PODMAN-PHASES.md`), with a hard stop and an end-of-phase report: done,
+  commits, checks, deviations, open questions, what was not verified. Each acceptance criterion is marked met /
+  not met / not verifiable here, with evidence. Wait for the owner's "go".
+- Read-only inspection before any change on the server. Never overwrite or remove a file on the server that this
+  repository does not own. Back up before replacing, and say where the backup is.
+- Rehearse before applying: `ansible-playbook --syntax-check` and `--check`, and the Quadlet generator dry run on the
+  rendered unit. At least one test per feature exercises the real rendered file.
+- Routine deploys run as `<service-user>` with **no sudo**. Anything that needs sudo is the owner's step: label it
+  clearly and give the exact command and what it changes.
+- Deleting on the server, dropping data, and anything else that cannot be undone: show what will go and ask first.
+- After each owner decision: add an ADR in `docs/fork/decisions/` (never delete an old one; mark it superseded) and
+  add a line to the decisions log below.
+
+## 7. Layout of fork-only files
+
+    CLAUDE.md                     these rules (force-added)
+    docs/prompts/                 phased Claude Code prompts and cross-repo requests
+    docs/fork/                    README, upgrade.md, upstream-sync.md, FORK_CHANGES.md, decisions/
+    deploy/podman/                Makefile, Ansible playbooks, Quadlet templates, bin/ helper scripts
+    local/                        real values (tokens.env, inventory.ini, vars.yml) - never tracked
+
+## 8. Decisions log (details in `docs/fork/decisions/`)
+
+- 2026-11-29: Fork created to replace the self-written `<old-app-repo>`. Target: official upstream image, rootless
+  Podman + Quadlet as `<service-user>`, shared PostgreSQL 17 (database and role `partdb`), served at
+  `https://<server-host>/part-db/` through the existing gateway, files under `/u01/apps/part-db` and data under
+  `/u01/data/part-db`. The old app is removed first (phase P2). Plan: `docs/prompts/PART-DB-PODMAN-PHASES.md`.
