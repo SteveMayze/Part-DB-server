@@ -1,0 +1,103 @@
+# This fork of Part-DB
+
+This repository is a personal **deployment fork** of [Part-DB](https://github.com/Part-DB/Part-DB-server). It does not
+change Part-DB's code. It adds only the files needed to run the official Part-DB image on a small home server:
+
+- as a **rootless Podman container** (a container run by an ordinary Linux user, without root rights on the host),
+- started and supervised by a **Quadlet** (a small text file that Podman turns into a normal systemd service),
+- with the **shared PostgreSQL** database server that already runs there,
+- behind the existing reverse proxy (the web server that receives all browser traffic and forwards it to the apps),
+- served at `https://<server-host>/part-db/`.
+
+The rules for working in this repository are in [`CLAUDE.md`](../../CLAUDE.md). The plan is in
+[`docs/prompts/PART-DB-PODMAN-PHASES.md`](../prompts/PART-DB-PODMAN-PHASES.md).
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `CLAUDE.md` | Ground rules (privacy, upstream compatibility, branches). |
+| `docs/prompts/` | The phased plan and requests to other repositories. |
+| `docs/fork/` | This guide, [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
+| `deploy/podman/` | `Makefile`, helper scripts in `bin/`, later the Quadlet templates and Ansible playbooks. |
+| `local/` | **Your real values. Never committed.** Exists only on your Mac. |
+
+## Tokens: why the docs say `<server-host>` instead of a real name
+
+The fork is public. So tracked files never contain real host names, addresses, user names or account names. They use
+**tokens** instead:
+
+| Token | Meaning | Example value used in docs |
+|---|---|---|
+| `<server-host>` | DNS name of the home server | `server.example.internal` |
+| `<server-ip>` | its LAN address | `192.0.2.10` |
+| `<service-user>` | the Linux user that runs all containers | `svc-apps` |
+| `<admin-user>` | your sudo-capable login | `example-admin` |
+| `<fork-owner>` | GitHub account that owns this fork | `example-owner` |
+| `<gateway-repo>` | the repository that owns the reverse proxy and PostgreSQL | `home-gateway` |
+| `<old-app-repo>` | the earlier self-written parts app (being retired) | `parts-db` |
+| `<backup-target>` | the offsite backup target (NAS) | `nas.example.internal` |
+
+The real values live only in `local/tokens.env`. Scripts read them from there when they run.
+
+## First-time setup on a new clone
+
+Run these from the repository root (the folder that contains `CLAUDE.md`).
+
+1. **Fetch-only upstream remote.** A "remote" is a named address of another copy of the repository.
+   ```sh
+   git remote add upstream https://github.com/Part-DB/Part-DB-server.git   # what this does: lets you fetch upstream
+   git remote set-url --push upstream DISABLED                              # makes any push to upstream fail
+   git config remote.origin.gh-resolved base                                # makes gh use the fork, not upstream
+   ```
+   With a current `gh` (2.21 or newer) the last line can be `gh repo set-default <fork-owner>/Part-DB-server` instead.
+   Check: `git remote -v` shows `upstream ... DISABLED (push)`.
+
+2. **Keep `local/` out of git.** It is excluded in `.git/info/exclude`, a per-clone ignore list that is never committed
+   (so upstream's `.gitignore` stays untouched):
+   ```sh
+   mkdir -p local && chmod 700 local                                # private folder for real values
+   printf '/local/\n' >> .git/info/exclude                         # tell git to ignore it in this clone
+   git check-ignore -v local/tokens.env                            # proves it: prints ".git/info/exclude:...:/local/"
+   ```
+
+3. **Your real values.** Copy the example and edit the copy in a text editor (never paste the values into a chat):
+   ```sh
+   cp docs/fork/tokens.env.example local/tokens.env
+   chmod 600 local/tokens.env
+   open -e local/tokens.env        # opens it in TextEdit; replace each example value, save
+   ```
+   If a real value is a common word that the docs use anyway, leave it empty; its check is then off.
+   Host names are also checked by their first part (`server` in `server.example.internal`), as a whole word.
+
+4. **Install the guards** (needs `gitleaks`: `brew install gitleaks`):
+   ```sh
+   make -C deploy/podman hooks
+   ```
+   Normal output: `installed pre-commit` and `installed commit-msg`. From now on every `git commit` is checked:
+   - `gitleaks` looks for anything that resembles a password, token or key;
+   - the token check refuses any added line, or commit message line, containing a value from `local/tokens.env`,
+     the GitHub account of `origin`, or your git e-mail address and name. It shows the file and line, never the value.
+
+   If a commit is refused: open the file at the line shown, replace the real value with its token, `git add` it and
+   commit again. **Never** use `git commit --no-verify` to get past it.
+
+5. **Check the whole repository** at any time: `make -C deploy/podman token-scan`. Normal output:
+   `scan-tracked: OK, no real value found in tracked files.`
+
+## Branches in one paragraph
+
+`master` is an exact copy of upstream's `master` and only ever moves forward to follow it. `deploy` is the fork's
+own branch (the default branch on GitHub): `master` plus the fork's files. New work goes on a short branch off
+`deploy` and comes back through a pull request **inside the fork**. Never open anything against upstream. How to take
+in new upstream versions: [upstream-sync.md](upstream-sync.md).
+
+## Known tool issue on this Mac
+
+The `gh` and `gitleaks` installed in `/usr/local/bin` are Intel builds that run under Rosetta. They cannot start
+Apple's `git` (`xcrun: error: unable to load libxcrun`). Effects:
+- `gh pr create`, `gh repo set-default` and other `gh` commands that use git fail; `gh api` still works.
+- `gitleaks git --staged` silently scans nothing and reports "no leaks found". The pre-commit hook therefore pipes
+  the staged lines into `gitleaks stdin`, which works.
+
+Fix (your decision): install native Apple-silicon builds, for example with Homebrew in `/opt/homebrew`.
