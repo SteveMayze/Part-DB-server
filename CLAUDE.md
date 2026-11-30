@@ -139,3 +139,5 @@ Rules:
   Podman + Quadlet as `<service-user>`, shared PostgreSQL 17 (database and role `partdb`), served at
   `https://<server-host>/part-db/` through the existing gateway, files under `/u01/apps/part-db` and data under
   `/u01/data/part-db`. The old app is removed first (phase P2). Plan: `docs/prompts/PART-DB-PODMAN-PHASES.md`.
+- 2026-11-30: Privacy rule scope: tracked file contents, commit messages and branch names. The owner's name and e-mail
+  as git author details of commits are accepted. GitHub Actions disabled on the fork (API). See ADR 0001.
