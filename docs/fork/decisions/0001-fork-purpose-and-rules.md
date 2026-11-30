@@ -17,6 +17,8 @@ that the official image supports all of this through environment variables, secr
    `docker.io/jbtronics/part-db1`, pinned to a release tag and digest. No change to upstream code.
 2. The fork is public, so **nothing identifying is tracked**: tokens such as `<server-host>` in tracked files, real
    values only in the untracked `local/`. A pre-commit and commit-msg guard (gitleaks plus a token check) enforces it.
+   Scope (owner, 2026-11-30): the rule covers file contents, commit messages and branch names. The owner's name and
+   e-mail address as git **author** details of commits are accepted.
 3. **Upstream compatibility:** fork material lives in new paths (`CLAUDE.md`, `docs/prompts/`, `docs/fork/`,
    `deploy/podman/`). Upstream-tracked files are changed only when unavoidable, with approval, and listed in
    `FORK_CHANGES.md`.
