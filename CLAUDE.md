@@ -144,3 +144,5 @@ Rules:
 - 2026-11-30: `TRUSTED_PROXIES=private_ranges`, because the gateway network has no fixed subnet (P1). See ADR 0002.
 - 2026-11-30: The old parts app goes completely (rootless and rootful), with no final backup (P2 step 2 skipped).
   See ADR 0003.
+- 2026-11-30: Part-DB stays at `/part-db/` (not the old app's address, as the gateway's ADR 0008 had said); the gateway
+  corrects that through request part A2. See ADR 0004.

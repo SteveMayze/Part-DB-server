@@ -28,11 +28,13 @@ It deleted nothing.
 | Other references in the service user's units and scripts | none found |
 | Other app, Caddy, PostgreSQL | all `healthy` |
 
-Not verifiable without sudo: whether root's image store still holds an old image of the app (owner check below).
+Root's image store (owner check below, run by the owner with sudo on 2026-11-30): no image of the old app.
 
-## Owner check (sudo, optional)
+`<old-app-repo>` repository: retirement note added and archived on GitHub (done by the owner in that repository).
+
+## Owner check (sudo)
 
     sudo podman images --format '{{.Repository}}:{{.Tag}}' | grep -i '<old-app-repo>'
 
 What this does: lists root's own Podman images and shows only those of the old app. It changes nothing.
-Normal output: nothing. If lines appear, remove them with `sudo podman rmi <name:tag>` (deletes those images only).
+Normal output: nothing (that was the result). If lines appear, remove them with `sudo podman rmi <name:tag>` (deletes those images only).

@@ -36,6 +36,30 @@ other app and the platform are healthy; `make check` passes.
 
 ---
 
+## Part A2: correct the Part-DB address in ADR 0008 (docs only, 2026-11-30)
+
+Background: when part A was done, ADR 0008 in this repository recorded that Part-DB would **reuse the old address**
+`/parts-db/`. The owner has since decided otherwise (Part-DB fork, ADR 0004): Part-DB is served at **`/part-db/`**,
+matching the upstream project's name and part B below. The old address stays retired and answers 404.
+
+1. Read-only first: report every place in this repository that says or assumes Part-DB reuses `/parts-db/`
+   (ADR 0008, `CLAUDE.md`, `README.md`, design docs, templates, variables, tests). Confirm on the server that nothing
+   was deployed for it: the live Caddyfile has neither `/parts-db` nor `/part-db`, and `/parts-db/` still gives 404.
+2. Add a new ADR "Part-DB is served at /part-db/" that supersedes the reuse statement of ADR 0008. Do not edit
+   ADR 0008's decision text or delete it; only mark the superseded point with a pointer to the new ADR, following
+   this repository's ADR rules.
+3. Update `CLAUDE.md` (decisions log), `README.md` and any doc or test from step 1 so they say `/part-db/`. If a
+   template or variable for the reuse was already added, remove it (part B adds the real route later).
+4. Ask the owner, do not assume: should `/parts-db/` redirect to `/part-db/`? Default: **no**, keep 404, because the
+   old app was not in use.
+5. `make check`. No deploy is needed if step 1 found nothing live; if something was live, rehearse and deploy as usual.
+
+Acceptance: no document, template, variable or test in this repository says Part-DB uses `/parts-db/`; the new ADR
+supersedes that point of ADR 0008; `/parts-db/` still gives 404 (or redirects, if the owner chose that);
+`make check` passes.
+
+---
+
 ## Part B: platform prerequisites for Part-DB (Part-DB plan, phase P4)
 
 1. Database: `make pg-create-app APP=partdb` (role and database `partdb`, secret `partdb-db-password`). Confirm the
