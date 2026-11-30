@@ -1,0 +1,65 @@
+# Managed by the Part-DB fork (deploy/podman, `make deploy`). Do not edit by hand: the next deploy overwrites it.
+# A ROOTLESS Quadlet file in the service user's ~/.config/containers/systemd/. Podman turns it into the user service
+# {{ partdb_unit_name }}.service. Nothing secret is in this file: both secrets come from Podman secrets (see [Container]).
+[Unit]
+Description=Part-DB parts inventory (rootless Podman Quadlet)
+# The shared PostgreSQL. Wants/After, never Requires: a restart of PostgreSQL must not stop Part-DB.
+Wants={{ db_unit }}
+After={{ db_unit }}
+# No limit on start attempts while {{ u01_mount }} is missing (see the guard in [Service]). systemd reads this key only in
+# [Unit]; in [Service] systemd 257 ignores it.
+StartLimitIntervalSec=0
+
+[Container]
+# Official image, pinned to tag and digest. No AutoUpdate= on purpose: upgrades are deliberate (docs/fork/upgrade.md).
+Image={{ partdb_image_repo }}:{{ partdb_image_tag }}@{{ partdb_image_digest }}
+Pull=missing
+ContainerName={{ partdb_container_name }}
+# The gateway's proxy reaches Part-DB by name ({{ partdb_container_name }}:80) on this network. NO published port.
+Network={{ gateway_network_unit }}
+# Only containers on this network reach PostgreSQL ({{ db_host }}:{{ db_port }}).
+Network={{ db_network_unit }}
+# The service user appears as www-data (uid/gid 33) inside the container, so files written to the folders below
+# belong to the service user on the host.
+UserNS=keep-id:uid=33,gid=33
+Volume={{ partdb_data_dir }}/uploads:/var/www/html/uploads
+Volume={{ partdb_data_dir }}/media:/var/www/html/public/media
+# Secrets: injected as environment variables inside the container only, never written to this file.
+Secret={{ partdb_app_secret_name }},type=env,target=APP_SECRET
+Secret={{ partdb_database_url_secret_name }},type=env,target=DATABASE_URL
+# APP_ENV=docker is upstream's production configuration with the logs sent to stderr (and so to the journal).
+Environment=APP_ENV=docker
+Environment=DEFAULT_URI={{ partdb_default_uri }}
+Environment=TRUSTED_PROXIES={{ partdb_trusted_proxies }}
+Environment=TRUSTED_HOSTS={{ partdb_trusted_hosts }}
+# Migrations run only from `make deploy`, after a fresh database dump; never by themselves at start.
+Environment=DB_AUTOMIGRATE=false
+Environment=DEFAULT_LANG={{ partdb_default_lang }}
+Environment=DEFAULT_TIMEZONE={{ partdb_default_timezone }}
+Environment=BASE_CURRENCY={{ partdb_base_currency }}
+Environment=INSTANCE_NAME={{ partdb_instance_name }}
+Environment=CHECK_FOR_UPDATES={{ partdb_check_for_updates }}
+NoNewPrivileges=true
+DropCapability=ALL
+# Only what the start script and Apache were proven to need (ADR 0005 lists the reason for each).
+AddCapability={{ partdb_add_capabilities | join(' ') }}
+PodmanArgs=--memory={{ partdb_memory_limit }} --pids-limit={{ partdb_pids_limit }}
+# The login page needs no login. No quotes in this line: Quadlet re-quotes them.
+HealthCmd=curl -fsS -o /dev/null -m 10 -H Host:localhost {{ partdb_health_url }}
+HealthInterval=30s
+HealthTimeout=15s
+HealthRetries=3
+HealthStartPeriod=90s
+
+[Service]
+# The mount guard: never start (and so never write into the empty mount point) while {{ u01_mount }} is not mounted.
+# A failed start is retried every 10 s, without a limit, until the disk is there.
+ExecStartPre=/usr/bin/mountpoint -q {{ u01_mount }}
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+TimeoutStopSec=30
+
+[Install]
+# What a user's systemd starts at boot (linger is on for the service user).
+WantedBy=default.target

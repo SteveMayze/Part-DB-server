@@ -1,0 +1,306 @@
+---
+# Deploy or update Part-DB on the server. Run: make -C deploy/podman deploy      (rehearse: make -C deploy/podman deploy-check)
+# Runs as the service user over SSH. NO sudo. Plain-language walk-through: docs/fork/deployment.md.
+#
+# What it does, in order (each step says so in its name):
+#   refuses when: the git tree is dirty, a placeholder value is still set, /u01 is not mounted, the gateway's networks,
+#   the database, its password secret or PostgreSQL's health are missing;
+#   creates the folders and the two Part-DB secrets only if missing (secrets on the server, through pipes, never shown);
+#   pulls the pinned image; installs the Quadlet unit; (re)starts Part-DB; if database migrations are pending: takes a
+#   fresh dump with the gateway's dump service, then migrates (output to a private log file: the first migration
+#   prints the initial admin password); waits until the health check passes; records what is deployed.
+# It never deletes anything and never touches files of other apps.
+
+- name: Checks on the Mac before touching the server
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Refuse a dirty git tree (deploy only what is committed)
+      ansible.builtin.command: git -C {{ playbook_dir }}/../.. status --porcelain
+      register: git_status
+      changed_when: false
+      check_mode: false
+      failed_when: git_status.stdout | length > 0 and not (allow_dirty | default(false) | bool)
+
+    - name: Note the commit being deployed
+      ansible.builtin.command: git -C {{ playbook_dir }}/../.. rev-parse --short HEAD
+      register: git_commit
+      changed_when: false
+      check_mode: false
+
+- name: Deploy Part-DB
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  vars:
+    image_ref: "{{ partdb_image_repo }}:{{ partdb_image_tag }}@{{ partdb_image_digest }}"
+    image_by_digest: "{{ partdb_image_repo }}@{{ partdb_image_digest }}"
+    unit_file: "{{ ansible_facts.user_dir }}/.config/containers/systemd/{{ partdb_unit_name }}.container"
+    service: "{{ partdb_unit_name }}.service"
+    deploy_commit: "{{ hostvars['localhost'].git_commit.stdout }}"
+  tasks:
+    # ---- Refusals: nothing is changed before all of these pass ------------------------------------------------
+    - name: Refuse placeholder or malformed settings
+      ansible.builtin.assert:
+        that:
+          - partdb_public_host != 'server.example.internal'
+          - partdb_public_host is match('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$')
+          - partdb_url_path is match('^/[a-z0-9-]+/$')
+          - partdb_image_tag is match('^v[0-9]+\.[0-9]+\.[0-9]+$')
+          - partdb_image_digest is match('^sha256:[0-9a-f]{64}$')
+        fail_msg: >-
+          A setting is still the example value or malformed. Run `make -C deploy/podman local-setup` (writes
+          local/vars.yml from local/tokens.env) and check deploy/podman/group_vars/all.yml. Nothing was changed.
+        quiet: true
+
+    - name: Refuse when {{ u01_mount }} is not mounted (the data disk)
+      ansible.builtin.command: mountpoint -q {{ u01_mount }}
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when a gateway network is missing (created by the gateway repository)
+      ansible.builtin.command: podman network exists {{ item }}
+      loop: ["{{ gateway_network_name }}", "{{ db_network_name }}"]
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when the database password secret is missing (created by the gateway repository)
+      ansible.builtin.command: podman secret exists {{ db_password_secret_name }}
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when PostgreSQL is not healthy
+      ansible.builtin.command: podman inspect --format '{{ '{{' }}.State.Health.Status{{ '}}' }}' {{ db_container }}
+      register: pg_health
+      changed_when: false
+      check_mode: false
+      failed_when: pg_health.stdout != 'healthy'
+
+    - name: Refuse when the database {{ db_name }} does not exist (created by the gateway repository)
+      ansible.builtin.command: >-
+        podman exec {{ db_container }} psql -U postgres -d postgres -X -tA
+        -c "select 1 from pg_database where datname = '{{ db_name }}'"
+      register: db_exists
+      changed_when: false
+      check_mode: false
+      failed_when: db_exists.stdout | trim != '1'
+
+    # ---- Folders (created only if missing; never emptied or removed) ------------------------------------------
+    - name: Look at the folders
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: &folders
+        - "{{ partdb_apps_dir }}"
+        - "{{ partdb_data_dir }}"
+        - "{{ partdb_data_dir }}/uploads"
+        - "{{ partdb_data_dir }}/media"
+        - "{{ partdb_data_dir }}/backups"
+      register: folder_stat
+
+    - name: Create the folders that are missing
+      ansible.builtin.file:
+        path: "{{ item.item }}"
+        state: directory
+        mode: "0750"
+      loop: "{{ folder_stat.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: not item.stat.exists
+
+    # ---- Secrets: generated on the server, travel only through pipes, never printed ---------------------------
+    - name: Is the app secret already stored?
+      ansible.builtin.command: podman secret exists {{ partdb_app_secret_name }}
+      register: app_secret_present
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Generate the app secret (only if missing)
+      ansible.builtin.shell: |
+        set -o pipefail
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' | podman secret create {{ partdb_app_secret_name }} - >/dev/null
+      args:
+        executable: /bin/bash
+      when: app_secret_present.rc != 0
+      no_log: true
+      changed_when: true
+
+    - name: Build the database URL secret from the gateway's password secret (only if missing or out of date)
+      ansible.builtin.shell: |
+        set -eu -o pipefail
+        fmt='{{ '{{' }}.SecretData{{ '}}' }}'
+        pw=$(podman secret inspect --showsecret --format "$fmt" {{ db_password_secret_name }})
+        case "$pw" in ''|*[!A-Za-z0-9]*) echo BAD_PASSWORD_FORMAT; exit 3 ;; esac
+        want="postgresql://{{ db_user }}:${pw}@{{ db_host }}:{{ db_port }}/{{ db_name }}?serverVersion={{ db_server_version }}&charset=utf8"
+        if podman secret exists {{ partdb_database_url_secret_name }}; then
+          have=$(podman secret inspect --showsecret --format "$fmt" {{ partdb_database_url_secret_name }})
+          if [ "$have" = "$want" ]; then echo SAME; exit 0; fi
+        fi
+        if [ "{{ ansible_check_mode }}" = "True" ]; then echo WOULD_CHANGE; exit 0; fi
+        printf '%s' "$want" | podman secret create --replace {{ partdb_database_url_secret_name }} - >/dev/null
+        echo CHANGED
+      args:
+        executable: /bin/bash
+      register: url_secret
+      no_log: true
+      check_mode: false
+      changed_when: url_secret.stdout in ['CHANGED', 'WOULD_CHANGE']
+
+    - name: Report the database URL secret (state only, never the value)
+      ansible.builtin.debug:
+        msg: "{{ partdb_database_url_secret_name }}: {{ url_secret.stdout | default('failed') }}"
+      failed_when: url_secret.stdout | default('') not in ['SAME', 'CHANGED', 'WOULD_CHANGE']
+
+    # ---- Image -------------------------------------------------------------------------------------------------
+    - name: Is the pinned image already on the server?
+      ansible.builtin.command: podman image exists {{ image_by_digest }}
+      register: image_present
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Pull the pinned image {{ partdb_image_tag }}
+      ansible.builtin.command: podman pull --quiet {{ image_ref }}
+      when: image_present.rc != 0
+      changed_when: true
+
+    # ---- Unit --------------------------------------------------------------------------------------------------
+    - name: Read what is deployed now
+      ansible.builtin.slurp:
+        src: "{{ partdb_apps_dir }}/DEPLOYED"
+      register: deployed_now
+      failed_when: false
+      check_mode: false
+
+    - name: Remember the previous version (for rollback)
+      ansible.builtin.set_fact:
+        previous: "{{ (deployed_now.content | b64decode | from_yaml) if deployed_now.content is defined else {} }}"
+
+    - name: Install the Quadlet unit (the replaced file is kept next to it, ending in ~)
+      ansible.builtin.template:
+        src: templates/part-db-web.container.j2
+        dest: "{{ unit_file }}"
+        mode: "0644"
+        backup: true
+      register: unit
+
+    - name: Let systemd re-read the units (Quadlet regenerates {{ service }})
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+      when: unit.changed
+
+    - name: Is Part-DB running?
+      ansible.builtin.command: systemctl --user is-active {{ service }}
+      register: active
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Start or restart Part-DB (only when something changed or it is not running)
+      ansible.builtin.systemd_service:
+        name: "{{ service }}"
+        state: restarted
+        scope: user
+      when: unit.changed or url_secret.stdout == 'CHANGED' or active.stdout != 'active'
+
+    - name: Wait until the container runs
+      ansible.builtin.command: podman inspect --format '{{ '{{' }}.State.Running{{ '}}' }}' {{ partdb_container_name }}
+      register: running
+      until: running.stdout == 'true'
+      retries: 30
+      delay: 3
+      changed_when: false
+      when: not ansible_check_mode
+
+    # ---- Database migrations: fresh dump first, output kept private ----------------------------------------------
+    - name: Are database migrations pending?
+      ansible.builtin.command: >-
+        podman exec --user www-data {{ partdb_container_name }}
+        php bin/console doctrine:migrations:up-to-date --no-interaction
+      register: up_to_date
+      changed_when: false
+      failed_when: up_to_date.rc not in [0, 1]
+      when: not ansible_check_mode
+
+    - name: Migrations are needed
+      ansible.builtin.set_fact:
+        migrate: "{{ (not ansible_check_mode) and up_to_date.rc == 1 }}"
+
+    - name: Fresh database dump before migrating (the gateway's dump service; waits until it is done)
+      ansible.builtin.shell: |
+        set -eu -o pipefail
+        start=$(date +%s)
+        systemctl --user start {{ db_dump_unit }}
+        newest=$(find {{ db_dump_dir }}/{{ db_name }} -maxdepth 1 -type f -name '{{ db_name }}-*.dump' -newermt "@$start" -printf '%f\n' | sort | tail -1)
+        [ -n "$newest" ] || { echo "no new dump of {{ db_name }} was written" >&2; exit 4; }
+        echo "$newest"
+      args:
+        executable: /bin/bash
+      register: dump
+      when: migrate | bool
+      changed_when: true
+
+    - name: Run the migrations (output goes to a private log file on the server, never to this screen)
+      ansible.builtin.shell: |
+        set -u
+        umask 077
+        log={{ partdb_apps_dir }}/migrate-$(date -u +%Y%m%dT%H%M%SZ).log
+        podman exec --user www-data {{ partdb_container_name }} \
+          php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration >"$log" 2>&1
+        rc=$?
+        echo "$log"
+        exit $rc
+      args:
+        executable: /bin/bash
+      register: migration
+      when: migrate | bool
+      no_log: true
+      changed_when: true
+
+    - name: Migration result (lines mentioning a password are hidden)
+      ansible.builtin.shell: |
+        grep -viE 'pass(word)?' {{ migration.stdout }} | grep -vE '^\s*$' | tail -n 8
+        echo "full log on the server: {{ migration.stdout }}"
+      register: migration_summary
+      changed_when: false
+      when: migrate | bool
+
+    - name: Show the migration result
+      ansible.builtin.debug:
+        var: migration_summary.stdout_lines
+      when: migrate | bool
+
+    # ---- Health ----------------------------------------------------------------------------------------------------
+    - name: Wait until the health check passes (up to {{ partdb_health_wait_seconds }} s)
+      ansible.builtin.command: podman healthcheck run {{ partdb_container_name }}
+      register: health
+      until: health.rc == 0
+      retries: "{{ (partdb_health_wait_seconds | int / 5) | int }}"
+      delay: 5
+      changed_when: false
+      when: not ansible_check_mode
+
+    # ---- Record what is deployed (used by rollback and status) -----------------------------------------------------
+    - name: Record the deployed version
+      ansible.builtin.copy:
+        dest: "{{ partdb_apps_dir }}/DEPLOYED"
+        mode: "0640"
+        content: |
+          # Written by deploy/podman/deploy.yml. Read by status and rollback.
+          image_tag: {{ partdb_image_tag }}
+          image_digest: {{ partdb_image_digest }}
+          previous_tag: {{ (previous.image_tag if previous.image_tag | default('') != partdb_image_tag else previous.previous_tag) | default('') }}
+          previous_digest: {{ (previous.image_digest if previous.image_tag | default('') != partdb_image_tag else previous.previous_digest) | default('') }}
+          migrated: {{ 'yes' if migrate | bool else (previous.migrated | default('no') if previous.image_tag | default('') == partdb_image_tag else 'no') }}
+          pre_migration_dump: {{ dump.stdout if migrate | bool else (previous.pre_migration_dump | default('') if previous.image_tag | default('') == partdb_image_tag else '') }}
+          commit: {{ deploy_commit }}
+      when: not ansible_check_mode
+
+    - name: Done
+      ansible.builtin.debug:
+        msg:
+          - "Part-DB {{ partdb_image_tag }} is {{ 'healthy' if not ansible_check_mode else 'not started (rehearsal)' }}."
+          - "Address: {{ partdb_default_uri }}"
+          - "Migrations run: {{ 'yes, dump ' ~ dump.stdout if migrate | bool else 'no' }}"

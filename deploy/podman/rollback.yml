@@ -1,0 +1,112 @@
+---
+# Go back to the previously deployed image. Run: make -C deploy/podman rollback   (asks you to type ROLLBACK; no sudo)
+#
+# - If the current version did NOT migrate the database: the previous image is installed and started. Done.
+# - If it DID migrate: the old code cannot use the new database schema. Part-DB is stopped, the previous image is
+#   installed but NOT started, and you get the exact commands: restore the pre-migration dump with the gateway's
+#   restore command (in the gateway repository), then start Part-DB again. Nothing is restored automatically.
+# Afterwards set partdb_image_tag/partdb_image_digest in group_vars/all.yml back too (branch + PR), otherwise the next
+# `make deploy` installs the newer version again.
+- name: Roll back Part-DB to the previous image
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  vars:
+    unit_file: "{{ ansible_facts.user_dir }}/.config/containers/systemd/{{ partdb_unit_name }}.container"
+    service: "{{ partdb_unit_name }}.service"
+  tasks:
+    - name: Require the typed confirmation
+      ansible.builtin.assert:
+        that: confirm | default('') == 'ROLLBACK'
+        fail_msg: Run it through `make -C deploy/podman rollback`, which asks you to type ROLLBACK. Nothing was changed.
+        quiet: true
+
+    - name: Read what is deployed
+      ansible.builtin.slurp:
+        src: "{{ partdb_apps_dir }}/DEPLOYED"
+      register: deployed_file
+
+    - name: Parse it
+      ansible.builtin.set_fact:
+        deployed: "{{ deployed_file.content | b64decode | from_yaml }}"
+
+    - name: Refuse when there is no previous version
+      ansible.builtin.assert:
+        that:
+          - deployed.previous_tag | default('') | length > 0
+          - deployed.previous_digest | default('') is match('^sha256:[0-9a-f]{64}$')
+        fail_msg: No previous version is recorded in {{ partdb_apps_dir }}/DEPLOYED, so there is nothing to roll back to.
+        quiet: true
+
+    - name: Use the previous image for the unit
+      ansible.builtin.set_fact:
+        partdb_image_tag: "{{ deployed.previous_tag }}"
+        partdb_image_digest: "{{ deployed.previous_digest }}"
+        needs_restore: "{{ deployed.migrated | default('no') == 'yes' }}"
+
+    - name: Make sure the previous image is on the server
+      ansible.builtin.command: podman pull --quiet {{ partdb_image_repo }}:{{ partdb_image_tag }}@{{ partdb_image_digest }}
+      changed_when: false
+
+    - name: Stop Part-DB (the database must not be in use while it is restored)
+      ansible.builtin.systemd_service:
+        name: "{{ service }}"
+        state: stopped
+        scope: user
+      when: needs_restore | bool
+
+    - name: Install the unit with the previous image (the replaced file is kept next to it, ending in ~)
+      ansible.builtin.template:
+        src: templates/part-db-web.container.j2
+        dest: "{{ unit_file }}"
+        mode: "0644"
+        backup: true
+
+    - name: Let systemd re-read the units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+
+    - name: Start the previous version (only when no database restore is needed)
+      ansible.builtin.systemd_service:
+        name: "{{ service }}"
+        state: restarted
+        scope: user
+      when: not needs_restore | bool
+
+    - name: Wait until the health check passes
+      ansible.builtin.command: podman healthcheck run {{ partdb_container_name }}
+      register: health
+      until: health.rc == 0
+      retries: "{{ (partdb_health_wait_seconds | int / 5) | int }}"
+      delay: 5
+      changed_when: false
+      when: not needs_restore | bool
+
+    - name: Record the rollback
+      ansible.builtin.copy:
+        dest: "{{ partdb_apps_dir }}/DEPLOYED"
+        mode: "0640"
+        content: |
+          # Written by deploy/podman/rollback.yml. Read by status and rollback.
+          image_tag: {{ deployed.previous_tag }}
+          image_digest: {{ deployed.previous_digest }}
+          previous_tag: {{ deployed.image_tag }}
+          previous_digest: {{ deployed.image_digest }}
+          migrated: no
+          pre_migration_dump: ''
+          commit: rollback-from-{{ deployed.commit | default('unknown') }}
+
+    - name: Next steps
+      ansible.builtin.debug:
+        msg: "{{ next_restore if needs_restore | bool else next_done }}"
+      vars:
+        next_done:
+          - "Rolled back to {{ deployed.previous_tag }}; Part-DB is healthy."
+          - "Now set partdb_image_tag/partdb_image_digest in deploy/podman/group_vars/all.yml back to it (branch + PR)."
+        next_restore:
+          - "Part-DB is STOPPED. The previous image {{ deployed.previous_tag }} is installed but not started,"
+          - "because {{ deployed.image_tag }} migrated the database. Restore the dump taken just before that migration:"
+          - "  1. In the gateway repository:  make pg-restore DB={{ db_name }} DUMP={{ deployed.pre_migration_dump }}"
+          - "  2. Then here:                   make -C deploy/podman start"
+          - "  3. Then set the image tag/digest in deploy/podman/group_vars/all.yml back (branch + PR)."

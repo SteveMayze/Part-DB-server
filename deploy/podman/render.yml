@@ -1,0 +1,21 @@
+---
+# Render the templates on the Mac into deploy/podman/build/ for inspection and tests. Touches no server.
+# Run: make -C deploy/podman render          (uses the fake values from vars.example.yml unless VARS=... is given)
+- name: Render the Part-DB templates locally
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    build_dir: "{{ playbook_dir }}/build"
+  tasks:
+    - name: Create the build folder
+      ansible.builtin.file:
+        path: "{{ build_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render the Quadlet unit
+      ansible.builtin.template:
+        src: templates/part-db-web.container.j2
+        dest: "{{ build_dir }}/{{ partdb_unit_name }}.container"
+        mode: "0644"

@@ -18,8 +18,8 @@ The rules for working in this repository are in [`CLAUDE.md`](../../CLAUDE.md). 
 |---|---|
 | `CLAUDE.md` | Ground rules (privacy, upstream compatibility, branches). |
 | `docs/prompts/` | The phased plan and requests to other repositories. |
-| `docs/fork/` | This guide, [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
-| `deploy/podman/` | `Makefile`, helper scripts in `bin/`, later the Quadlet templates and Ansible playbooks. |
+| `docs/fork/` | This guide, [deployment](deployment.md), [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
+| `deploy/podman/` | `Makefile`, Ansible playbooks, the Quadlet template, helper scripts in `bin/` ([guide](deployment.md)). |
 | `local/` | **Your real values. Never committed.** Exists only on your Mac. |
 
 ## Tokens: why the docs say `<server-host>` instead of a real name

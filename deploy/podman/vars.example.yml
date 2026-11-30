@@ -1,0 +1,11 @@
+---
+# Example for local/vars.yml. FAKE VALUES ONLY in this tracked file.
+# `make -C deploy/podman local-setup` writes local/vars.yml from local/tokens.env (only if it does not exist yet).
+# Any default from deploy/podman/group_vars/all.yml can be overridden here.
+
+# The host name the browser uses for the gateway (the token <server-host>).
+partdb_public_host: server.example.internal
+
+# Optional: more names the browser may use for the gateway, for example a short name.
+# partdb_extra_hosts:
+#   - server
