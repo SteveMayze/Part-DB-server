@@ -49,8 +49,8 @@ Listening TCP ports on the host: 22, 80, 443, 8889, 8890, 8891.
 is ever recreated. (`db.network` does declare one.)
 
 Consequence for P3: use `TRUSTED_PROXIES=private_ranges` (Symfony 7.4 keyword for all private address ranges).
-Alternative: ask `<gateway-repo>` to pin the gateway subnet and use that. Owner decision; `private_ranges` is the
-recommendation because it does not depend on the other repository.
+Alternative: ask `<gateway-repo>` to pin the gateway subnet and use that. **Decided: `private_ranges`**
+([ADR 0002](decisions/0002-trusted-proxies-private-ranges.md)).
 
 ## 4. PostgreSQL
 
@@ -76,6 +76,9 @@ Rootless, as `<service-user>` (P2 part 2, no sudo):
 | Helper script | `~/bin/<old-app-repo>-manage` |
 | App folder | `/u01/apps/<old-app-repo>` (2 MB) |
 | Data folder | `/u01/data/<old-app-repo>/` with `data/`, `media/`, `backups/` (32 MB) |
+
+Decision: all of it goes, rootless and rootful, with no final backup
+([ADR 0003](decisions/0003-retire-old-app-without-backup.md)).
 
 Owned by `<gateway-repo>` (P2 part 1, request part A):
 
@@ -108,8 +111,12 @@ is far lower (about 300 MB for all four). Removing the old app frees its 512 MiB
 | linux/amd64 digest | `sha256:cf9e90cf2df364d23eb90ff2647195ea96cbac0c12cdfb6fb5a62586a7132636` |
 | amd64 download size | about 233 MB compressed |
 
-Pin the index digest (`...:v2.21.3@sha256:b0c4...`); Podman then selects the amd64 image itself. Not yet pulled on the
-server (optional step 7, needs the owner's OK).
+Pin the index digest (`...:v2.21.3@sha256:b0c4...`); Podman then selects the amd64 image itself.
+
+Pulled on the server as `<service-user>` with the owner's OK (P1 step 7):
+`podman pull docker.io/jbtronics/part-db1:v2.21.3@sha256:b0c48d5f...d9794` succeeded. Podman reports the same index
+digest, image ID `8a7a2297cd70`, `linux/amd64`, 708 MB unpacked. Rootless Podman keeps images on the SD card (`/`),
+whose free space dropped from 17 GB to 16 GB. Nothing running was changed.
 
 ## Other observations (outside this fork's scope)
 
