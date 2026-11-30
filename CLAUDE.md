@@ -146,3 +146,6 @@ Rules:
   See ADR 0003.
 - 2026-11-30: Part-DB stays at `/part-db/` (not the old app's address, as the gateway's ADR 0008 had said); the gateway
   corrects that through request part A2. See ADR 0004.
+- 2026-11-30: Deployment design (P3): Ansible + Quadlet like the other apps, image `v2.21.3` pinned by digest,
+  `APP_ENV=docker`, capabilities only `CHOWN DAC_OVERRIDE NET_BIND_SERVICE SETGID SETUID` (proven by test), language
+  `en`, time zone `Europe/Berlin`, currency `EUR`. Quadlet drops `Environment=` lines with a backslash. See ADR 0005.

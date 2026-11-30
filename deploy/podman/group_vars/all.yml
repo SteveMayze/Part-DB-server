@@ -1,0 +1,81 @@
+---
+# Defaults for the Part-DB deployment. NO REAL VALUES in this tracked file (CLAUDE.md section 1).
+# Real, per-server values go in local/vars.yml (never tracked); start from deploy/podman/vars.example.yml.
+# Design and reasons: docs/fork/decisions/0005-deployment-design.md. Plain-language guide: docs/fork/deployment.md.
+
+# ---- Image (upgrades are deliberate: change both lines on a branch, PR, then `make deploy`) ------------------
+# Official upstream image, pinned to a release tag AND its multi-arch index digest. Podman picks linux/amd64 itself.
+# Find the digest of a new tag: see docs/fork/deployment.md, "Upgrading".
+partdb_image_repo: docker.io/jbtronics/part-db1
+partdb_image_tag: v2.21.3
+partdb_image_digest: sha256:b0c48d5ff6722d2a76a3c228403ca9eacc2dec3e0b52580a09e193c6176d9794
+
+# ---- Address -----------------------------------------------------------------------------------------------
+# The public host name (the gateway's). Set the real one in local/vars.yml; the deploy refuses this placeholder.
+partdb_public_host: server.example.internal
+# Path under which the gateway serves Part-DB (ADR 0004). Must start and end with a slash.
+partdb_url_path: /part-db/
+# More host names the browser may use for the gateway (for example a short name). Each one is added to
+# TRUSTED_HOSTS. `localhost` is always allowed, for the health check inside the container.
+partdb_extra_hosts: []
+# Who may send X-Forwarded-* headers (ADR 0002): all private ranges, because the gateway network has no fixed subnet.
+partdb_trusted_proxies: private_ranges
+# Derived; do not override.
+partdb_default_uri: "https://{{ partdb_public_host }}{{ partdb_url_path }}"
+partdb_trusted_hosts: "^({{ (['localhost', partdb_public_host] + partdb_extra_hosts) | map('replace', '.', '[.]') | join('|') }})$"
+
+# ---- App settings (owner's choice, 2026-11-30) ---------------------------------------------------------------
+partdb_default_lang: en
+partdb_default_timezone: Europe/Berlin
+# Cannot really be changed once data exists (upstream docs/configuration.md).
+partdb_base_currency: EUR
+partdb_instance_name: Part-DB
+# 0: Part-DB does not contact GitHub for new versions; upgrades follow docs/fork/upgrade.md instead.
+partdb_check_for_updates: 0
+
+# ---- Names that belong to this repository (CLAUDE.md section 5) ---------------------------------------------
+partdb_container_name: part-db-web
+partdb_unit_name: part-db-web            # the Quadlet file is <name>.container, the service <name>.service
+partdb_app_secret_name: partdb-app-secret
+partdb_database_url_secret_name: partdb-database-url
+
+# ---- Folders --------------------------------------------------------------------------------------------------
+u01_mount: /u01
+partdb_apps_dir: /u01/apps/part-db       # deploy state (DEPLOYED, PREVIOUS) and migration logs
+partdb_data_dir: /u01/data/part-db       # uploads/, media/, backups/
+
+# ---- Names owned by the gateway repository (only checked, never created or changed here) --------------------
+gateway_network_unit: gateway.network
+db_network_unit: db.network
+gateway_network_name: gateway
+db_network_name: db
+db_unit: postgres.service
+db_container: postgres
+db_host: postgres
+db_port: 5432
+db_name: partdb
+db_user: partdb
+db_password_secret_name: partdb-db-password
+db_server_version: "17"
+# The gateway's dump service and where it writes <db>-<UTC time>.dump files. deploy.yml runs it before migrating.
+db_dump_unit: pg-dump.service
+db_dump_dir: /u01/data/backups/postgres
+
+# ---- Limits -----------------------------------------------------------------------------------------------------
+# Start value from the P1 memory budget; measured again in P5 (docs/fork/inventory-2026-11-30.md, section 6).
+partdb_memory_limit: 768m        # about 60 MB in use at idle (P3 test)
+partdb_pids_limit: 512           # about 60 in use at idle (P3 test); Apache threads count too
+
+# ---- Capabilities (proven in P3 with a throw-away container, see ADR 0005) --------------------------------------
+# Everything is dropped; only these are added back. Without any one of them Part-DB does not work (tested one by one;
+# the other seven of Podman's default set made no difference, and stopping is clean without KILL).
+partdb_add_capabilities:
+  - CHOWN             # PHP-FPM hands its socket /run/php/php8.4-fpm.sock to www-data (else: 503)
+  - DAC_OVERRIDE      # PHP-FPM creates that socket in a folder owned by www-data (else: 503)
+  - NET_BIND_SERVICE  # Apache listens on port 80 inside the container (else: the container exits)
+  - SETGID            # Apache and PHP-FPM switch their workers to group www-data (else: no worker starts)
+  - SETUID            # ... and to user www-data (else: the container exits)
+
+# ---- Health check (no login needed; proven in P3 to answer 200 when the app is up) ------------------------------
+partdb_health_url: http://127.0.0.1/en/login
+partdb_health_wait_seconds: 240

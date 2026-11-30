@@ -1,0 +1,48 @@
+---
+# Read-only overview of Part-DB on the server. Run: make -C deploy/podman status      (changes nothing; no sudo)
+# Shows names and states only: never a secret value, never the unit file or `podman inspect` output.
+- name: Part-DB status
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  tasks:
+    - name: Collect the facts (read only)
+      ansible.builtin.shell: |
+        say() { printf '%-24s %s\n' "$1" "$2"; }
+        yn() { if "$@" >/dev/null 2>&1; then echo yes; else echo NO; fi; }
+        say "data disk mounted" "$(yn mountpoint -q {{ u01_mount }})"
+        say "network {{ gateway_network_name }}" "$(yn podman network exists {{ gateway_network_name }})"
+        say "network {{ db_network_name }}" "$(yn podman network exists {{ db_network_name }})"
+        for s in {{ db_password_secret_name }} {{ partdb_app_secret_name }} {{ partdb_database_url_secret_name }}; do
+          say "secret $s" "$(yn podman secret exists $s)"
+        done
+        say "postgres health" "$(podman inspect --format '{{ '{{' }}.State.Health.Status{{ '}}' }}' {{ db_container }} 2>&1)"
+        say "database {{ db_name }}" "$(podman exec {{ db_container }} psql -U postgres -d postgres -X -tA -c "select 'yes' from pg_database where datname = '{{ db_name }}'" 2>/dev/null | grep -q yes && echo yes || echo NO)"
+        say "tables in {{ db_name }}" "$(podman exec {{ db_container }} psql -U postgres -d {{ db_name }} -X -tA -c "select count(*) from information_schema.tables where table_schema = 'public'" 2>/dev/null || echo '-')"
+        say "unit file" "$(test -f ~/.config/containers/systemd/{{ partdb_unit_name }}.container && echo present || echo absent)"
+        say "service" "$(systemctl --user is-active {{ partdb_unit_name }}.service 2>&1) / $(systemctl --user is-enabled {{ partdb_unit_name }}.service 2>&1)"
+        if podman container exists {{ partdb_container_name }}; then
+          say "container" "$(podman ps -a --filter name='^{{ partdb_container_name }}$' --format '{{ '{{' }}.Status{{ '}}' }}')"
+          say "image" "$(podman ps -a --filter name='^{{ partdb_container_name }}$' --format '{{ '{{' }}.Image{{ '}}' }}')"
+          say "memory" "$(podman stats --no-stream --format '{{ '{{' }}.MemUsage{{ '}}' }}' {{ partdb_container_name }} 2>&1)"
+        else
+          say "container" "none"
+        fi
+        for d in uploads media backups; do
+          say "folder $d" "$(if [ -d {{ partdb_data_dir }}/$d ]; then du -sh {{ partdb_data_dir }}/$d | cut -f1; else echo absent; fi)"
+        done
+        echo "--- deployed (from {{ partdb_apps_dir }}/DEPLOYED)"
+        grep -v '^#' {{ partdb_apps_dir }}/DEPLOYED 2>/dev/null || echo "nothing deployed yet"
+        echo "--- newest dumps of {{ db_name }}"
+        ls -1 {{ db_dump_dir }}/{{ db_name }} 2>/dev/null | tail -3 || true
+        echo "--- listening TCP ports on the server"
+        ss -ltnH | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu | tr '\n' ' '; echo
+      args:
+        executable: /bin/bash
+      register: facts
+      changed_when: false
+      check_mode: false
+
+    - name: Status
+      ansible.builtin.debug:
+        var: facts.stdout_lines
