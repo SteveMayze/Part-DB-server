@@ -68,13 +68,18 @@ Run these from the repository root (the folder that contains `CLAUDE.md`).
    open -e local/tokens.env        # opens it in TextEdit; replace each example value, save
    ```
    If a real value is a common word that the docs use anyway, leave it empty; its check is then off.
-   Host names are also checked by their first part (`server` in `server.example.internal`), as a whole word.
+   How values are matched (upper/lower case ignored):
+   - single names (user names, repository names) only as a **whole word**: `name` is found in `/home/name/` and
+     `name@host`, but not inside an unrelated longer word such as a class name;
+   - host names, addresses and e-mail addresses anywhere; host names also by their first part
+     (`server` in `server.example.internal`), as a whole word.
 
 4. **Install the guards** (needs `gitleaks`: `brew install gitleaks`):
    ```sh
    make -C deploy/podman hooks
    ```
-   Normal output: `installed pre-commit` and `installed commit-msg`. From now on every `git commit` is checked:
+   Normal output: `installed pre-commit` and `installed commit-msg`. The hooks are copies, so run this again whenever
+   `deploy/podman/bin/pre-commit` changes (the old copies are kept next to them as `.bak.<date>`). From now on every `git commit` is checked:
    - `gitleaks` looks for anything that resembles a password, token or key;
    - the token check refuses any added line, or commit message line, containing a value from `local/tokens.env`,
      the GitHub account of `origin`, or your git e-mail address and name. It shows the file and line, never the value.
@@ -82,8 +87,10 @@ Run these from the repository root (the folder that contains `CLAUDE.md`).
    If a commit is refused: open the file at the line shown, replace the real value with its token, `git add` it and
    commit again. **Never** use `git commit --no-verify` to get past it.
 
-5. **Check the whole repository** at any time: `make -C deploy/podman token-scan`. Normal output:
-   `scan-tracked: OK, no real value found in tracked files.`
+5. **Check the fork's files** at any time: `make -C deploy/podman token-scan`. It checks every file that differs from
+   upstream (the fork's own files), not upstream's code: upstream's files are public, contain other people's names,
+   and the fork never edits them. Normal output: `scan-tracked: OK, no real value found in tracked files.`
+   While finishing an upstream merge, files taken unchanged from upstream are skipped by the commit check too.
 
 ## Branches in one paragraph
 
@@ -92,12 +99,11 @@ own branch (the default branch on GitHub): `master` plus the fork's files. New w
 `deploy` and comes back through a pull request **inside the fork**. Never open anything against upstream. How to take
 in new upstream versions: [upstream-sync.md](upstream-sync.md).
 
-## Known tool issue on this Mac
+## Tool versions on the Mac
 
-The `gh` and `gitleaks` installed in `/usr/local/bin` are Intel builds that run under Rosetta. They cannot start
-Apple's `git` (`xcrun: error: unable to load libxcrun`). Effects:
-- `gh pr create`, `gh repo set-default` and other `gh` commands that use git fail; `gh api` still works.
-- `gitleaks git --staged` silently scans nothing and reports "no leaks found". The pre-commit hook therefore pipes
-  the staged lines into `gitleaks stdin`, which works.
-
-Fix (your decision): install native Apple-silicon builds, for example with Homebrew in `/opt/homebrew`.
+Use the native Apple-silicon builds of `gh` and `gitleaks` from Homebrew in `/opt/homebrew/bin` (`gh` 2.21 or newer).
+Older Intel copies in `/usr/local/bin` run under Rosetta and cannot start Apple's `git`
+(`xcrun: error: unable to load libxcrun`): `gh pr create` then fails, and `gitleaks git --staged` silently scans
+nothing and reports "no leaks found". The pre-commit hook therefore always pipes the staged lines into
+`gitleaks stdin`, which works with either build. Check with `which gh gitleaks` in a new terminal window:
+both should be under `/opt/homebrew/bin`.

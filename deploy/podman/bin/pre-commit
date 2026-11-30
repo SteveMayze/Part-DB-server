@@ -5,7 +5,7 @@
 #   .git/hooks/pre-commit   checks every line the commit adds to a file
 #   .git/hooks/commit-msg   checks the commit message
 # It can also be run by hand:
-#   deploy/podman/bin/pre-commit --scan-tracked   token check (2. below) over every tracked file
+#   deploy/podman/bin/pre-commit --scan-tracked   token check (2. below) over the fork's own files
 #
 # Two checks:
 #   1. gitleaks (secret scanner). The added lines are piped into `gitleaks stdin`.
@@ -36,7 +36,7 @@ PATTERNS=$WORK/patterns   # NAME <tab> MODE <tab> lower-case value   (MODE: sub 
 LINES=$WORK/lines         # where <tab> text      (where = file:line, or "commit message:line")
 
 add_pattern() { # name value
-    local name=$1 value=$2 lower label
+    local name=$1 value=$2 lower label mode
     [ -n "$value" ] || return 0
     lower=$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')
     # A value still equal to its fake example (not filled in yet) is public, so it is not checked.
@@ -44,8 +44,15 @@ add_pattern() { # name value
         grep -iqxF -- "$name=$value" "$ROOT/docs/fork/tokens.env.example"; then
         return 0
     fi
-    # Very short values (for example a 3-letter user name) are only matched as whole words.
-    if [ ${#lower} -lt 4 ]; then
+    # Single names (user names, repository names: no dot, @, space or slash) and very short values are matched as
+    # whole words only, so a user name is found in "/home/name/" or "name@host" but not inside an unrelated longer
+    # word. Host names, addresses and e-mail addresses are matched anywhere.
+    case $lower in
+        *[.@[:space:]/:]*) mode=sub ;;
+        *) mode=word ;;
+    esac
+    [ ${#lower} -lt 4 ] && mode=word
+    if [ "$mode" = word ]; then
         printf '%s\tword\t%s\n' "$name" "$lower" >>"$PATTERNS"
     else
         printf '%s\tsub\t%s\n' "$name" "$lower" >>"$PATTERNS"
@@ -90,7 +97,18 @@ load_patterns() {
 
 # Lines added by the staged changes, as "file:line <tab> text".
 collect_staged() {
-    git diff --cached --no-color --no-ext-diff -U0 --diff-filter=ACMR |
+    local skip=()
+    if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+        # Finishing a merge (for example an upstream sync with a conflict): files that are exactly as on the merged
+        # branch are upstream's content, not the fork's, so they are not checked.
+        local f
+        while IFS= read -r -d '' f; do
+            if [ "$(git rev-parse -q --verify ":$f" 2>/dev/null)" = "$(git rev-parse -q --verify "MERGE_HEAD:$f" 2>/dev/null)" ]; then
+                skip+=(":(exclude,top)$f")
+            fi
+        done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+    fi
+    git diff --cached --no-color --no-ext-diff -U0 --diff-filter=ACMR -- ":/" ${skip[@]+"${skip[@]}"} |
         awk '
             /^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
             /^@@ /     { split($3, a, ","); n = substr(a[1], 2) + 0; next }
@@ -103,7 +121,17 @@ collect_message() { # message file
 }
 
 collect_tracked() {
-    git -C "$ROOT" ls-files -z | while IFS= read -r -d '' f; do
+    # Only the fork's own files: those that differ from upstream/master. Upstream's files are public upstream content
+    # (third-party author names, class names), not the owner's data, and the fork never edits them.
+    local list
+    if git -C "$ROOT" rev-parse -q --verify upstream/master >/dev/null; then
+        list() { git -C "$ROOT" diff -z --name-only --diff-filter=ACMR upstream/master -- ; git -C "$ROOT" ls-files -z --others --exclude-standard; }
+        say "scan-tracked: checking the files that differ from upstream/master (the fork's own files)."
+    else
+        list() { git -C "$ROOT" ls-files -z; }
+        say "scan-tracked: no upstream/master found, checking every tracked file."
+    fi
+    list | while IFS= read -r -d '' f; do
         [ -f "$ROOT/$f" ] || continue
         # skip binary files
         if grep -Iq . "$ROOT/$f" 2>/dev/null; then

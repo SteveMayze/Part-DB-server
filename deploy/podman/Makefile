@@ -19,7 +19,7 @@ hooks: ## install the pre-commit and commit-msg guards into .git/hooks
 	  install -m 0755 "$(BIN)/pre-commit" "$$t"; echo "installed $$h"; \
 	done
 
-token-scan: ## check every tracked file for real values from local/tokens.env
+token-scan: ## check the fork's own files (all that differ from upstream) for real values
 	@$(BIN)/pre-commit --scan-tracked
 
 sync: ## sync the fork with upstream (fast-forward master, merge into deploy, push to origin)
