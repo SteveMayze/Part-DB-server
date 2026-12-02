@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
+from .errors import ParserError
 from .formats import normalise_unicode_text, parse_date, parse_decimal
 
 
@@ -33,7 +34,7 @@ class ReicheltInvoiceParser:
         try:
             import pdfplumber
         except ImportError as exc:
-            raise ValueError("Für den PDF-Import wird pdfplumber benötigt.") from exc
+            raise ParserError("PDFPLUMBER_MISSING", "Für den PDF-Import wird pdfplumber benötigt.") from exc
 
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
             pages = []
@@ -46,17 +47,17 @@ class ReicheltInvoiceParser:
 
     def parse_pages(self, pages: list[dict[str, Any]], filename: str = "") -> dict[str, Any]:
         if not pages:
-            raise ValueError("Die PDF-Datei konnte nicht gelesen werden (keine Seiten erkannt).")
+            raise ParserError("PDF_NO_PAGES", "Die PDF-Datei konnte nicht gelesen werden (keine Seiten erkannt).")
 
         full_text = normalise_unicode_text("\n".join(page["text"] for page in pages))
         if not full_text:
-            raise ValueError("Die PDF-Datei konnte nicht gelesen werden (kein Text extrahiert).")
+            raise ParserError("PDF_NO_TEXT", "Die PDF-Datei konnte nicht gelesen werden (kein Text extrahiert).")
         if self.detect_supplier(full_text) != self.supplier:
-            raise ValueError("Nicht unterstützter Lieferantenbeleg.")
+            raise ParserError("REICHELT_NOT_REICHELT", "Nicht unterstützter Lieferantenbeleg.")
 
         doc_type, references = self._extract_title_references(full_text)
         if doc_type != "order_confirmation":
-            raise ValueError("Nicht unterstützter Reichelt-Belegtyp.")
+            raise ParserError("REICHELT_UNSUPPORTED_DOCUMENT_TYPE", "Nicht unterstützter Reichelt-Belegtyp.")
 
         document_no = ""
         for reference in references:
@@ -64,29 +65,31 @@ class ReicheltInvoiceParser:
                 document_no = reference
                 break
         if not document_no:
-            raise ValueError("Reichelt-Belegnummer mit Präfix 'I-' wurde nicht gefunden.")
+            raise ParserError("REICHELT_NO_DOCUMENT_NUMBER", "Reichelt-Belegnummer mit Präfix 'I-' wurde nicht gefunden.")
         reference_note = ", ".join(ref for ref in references if ref != document_no)
 
         date_match = re.search(r"\bDatum:\s*(\d{2}\.\d{2}\.\d{4})\b", full_text)
         if not date_match:
-            raise ValueError("Reichelt-Belegdatum wurde im Kopfbereich nicht gefunden.")
+            raise ParserError("REICHELT_NO_DOCUMENT_DATE", "Reichelt-Belegdatum wurde im Kopfbereich nicht gefunden.")
         document_date = parse_date(date_match.group(1), locale="de")
 
         lines = self._extract_table_lines(pages, filename=filename, document_no=document_no)
         if not lines:
-            raise ValueError("Es konnten keine Reichelt-Positionen aus der Datei gelesen werden.")
+            raise ParserError("REICHELT_NO_LINES", "Es konnten keine Reichelt-Positionen aus der Datei gelesen werden.")
 
         warenwert_gross = self._extract_total(full_text, "Warenwert")
         warenwert_net = self._extract_total(full_text, "Warenwert", net=True)
         if warenwert_gross is None or warenwert_net is None:
-            raise ValueError("Warenwert-Summen konnten aus dem Reichelt-Beleg nicht gelesen werden.")
+            raise ParserError("REICHELT_NO_TOTALS", "Warenwert-Summen konnten aus dem Reichelt-Beleg nicht gelesen werden.")
 
         vat_factor_raw = warenwert_gross / warenwert_net if warenwert_net else Decimal("0")
         vat_nominal = self._resolve_nominal_vat_factor(vat_factor_raw)
 
         warnings = []
+        warning_codes: list[str] = []
         gross_sum = sum((line["total_price_gross"] for line in lines), Decimal("0.00"))
         if gross_sum != warenwert_gross:
+            warning_codes.append("REICHELT_CHECK_A")
             warnings.append(
                 f"{filename or document_no}: Prüfung a fehlgeschlagen (Summe Gesamtpreis {gross_sum:.2f} != Warenwert brutto {warenwert_gross:.2f})."
             )
@@ -98,6 +101,7 @@ class ReicheltInvoiceParser:
             derived_gross_unit = (line["total_price_gross"] / Decimal(quantity)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             delta = abs(derived_gross_unit - line["unit_price_gross_printed"])
             if delta > Decimal("0.005"):
+                warning_codes.append("REICHELT_CHECK_B")
                 warnings.append(
                     f"{filename or document_no}: Prüfung b fehlgeschlagen für {line['supplier_part_no']} (Abweichung {delta:.4f} > 0,005)."
                 )
@@ -118,6 +122,7 @@ class ReicheltInvoiceParser:
             })
 
         if abs(net_total_sum.quantize(Decimal("0.01")) - warenwert_net) > Decimal("0.02"):
+            warning_codes.append("REICHELT_CHECK_C")
             warnings.append(
                 f"{filename or document_no}: Prüfung c fehlgeschlagen (abgeleitete Nettosumme {net_total_sum.quantize(Decimal('0.01')):.2f} weicht von Warenwert netto {warenwert_net:.2f} ab)."
             )
@@ -136,6 +141,7 @@ class ReicheltInvoiceParser:
             "reference_note": reference_note,
             "warning": "\n".join(warnings),
             "warnings": warnings,
+            "warning_codes": warning_codes,
             "whg_note": whg_note,
             "lines": parsed_lines,
             "gross_total": warenwert_gross,
@@ -151,8 +157,8 @@ class ReicheltInvoiceParser:
 
         generic_match = re.search(r"^\s*([^\n(]+)\(([^)]*)\)", text, flags=re.MULTILINE)
         if generic_match and "reichelt" not in generic_match.group(1).casefold():
-            raise ValueError("Nicht unterstützter Reichelt-Belegtyp.")
-        raise ValueError("Nicht unterstützter Reichelt-Belegtyp.")
+            raise ParserError("REICHELT_UNSUPPORTED_DOCUMENT_TYPE", "Nicht unterstützter Reichelt-Belegtyp.")
+        raise ParserError("REICHELT_UNSUPPORTED_DOCUMENT_TYPE", "Nicht unterstützter Reichelt-Belegtyp.")
 
     def _extract_total(self, text: str, label: str, net: bool = False) -> Decimal | None:
         lines = text.splitlines()
@@ -176,7 +182,7 @@ class ReicheltInvoiceParser:
         for nominal in candidates:
             if abs(factor - nominal) <= Decimal("0.005"):
                 return nominal
-        raise ValueError(f"Abgeleiteter MwSt-Faktor {factor:.4f} wird nicht unterstützt (erwartet nahe 1,19 oder 1,07).")
+        raise ParserError("REICHELT_UNSUPPORTED_VAT", f"Abgeleiteter MwSt-Faktor {factor:.4f} wird nicht unterstützt (erwartet nahe 1,19 oder 1,07).")
 
     def _extract_table_lines(self, pages: list[dict[str, Any]], filename: str, document_no: str) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -336,7 +342,8 @@ class ReicheltInvoiceParser:
         )
         for pattern in foreign_currency_patterns:
             if re.search(pattern, text, flags=re.IGNORECASE):
-                raise ValueError(
+                raise ParserError(
+                    "REICHELT_FOREIGN_CURRENCY",
                     f"{filename or document_no}: {field_name} enthält eine Nicht-EUR-Währung ({text!r})."
                 )
         return parse_decimal(text, locale="de").quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

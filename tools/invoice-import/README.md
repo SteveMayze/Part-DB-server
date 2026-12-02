@@ -40,6 +40,14 @@ in a report.
 
 `make -C tools/invoice-import check` runs `gitleaks` over this folder and the fork's token check.
 
+## Errors and warnings
+
+A document that cannot be read raises `ParserError` (a `ValueError`) with a German message and a stable `code`, for
+example `CONRAD_NO_TAX_BLOCK`. Problems that still allow reading the document are returned as warnings:
+`parsed["warnings"]` (German text) and `parsed["warning_codes"]` (codes in the same order, for example
+`CONRAD_CHECK_A`). All codes with an English description: `partdb_invoice_import/parsers/errors.py`. A test makes
+sure every code used in the parsers is listed there.
+
 ## Where the parsers come from
 
 Copied from the owner's archived parts app `<old-app-repo>`, commit `664e38b6dfebb9507342e068e5268a7f667ba4ff`

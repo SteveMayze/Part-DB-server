@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Type
 
 from .conrad import ConradInvoiceParser
+from .errors import ParserError
 from .reichelt import ReicheltInvoiceParser
 
 
@@ -26,7 +27,7 @@ def get_parser_for_supplier(supplier: str):
     for registration in PARSER_REGISTRY:
         if registration.supplier.casefold() == wanted:
             return registration.parser()
-    raise ValueError(f"Nicht unterstützter Lieferant: {supplier!r}")
+    raise ParserError("SUPPLIER_UNSUPPORTED", f"Nicht unterstützter Lieferant: {supplier!r}")
 
 
 def detect_parser_from_text(text: str):
@@ -36,7 +37,7 @@ def detect_parser_from_text(text: str):
         if parser.detect_supplier(text) == registration.supplier:
             matches.append(parser)
     if not matches:
-        raise ValueError("Lieferant konnte aus der Datei nicht erkannt werden.")
+        raise ParserError("SUPPLIER_NOT_DETECTED", "Lieferant konnte aus der Datei nicht erkannt werden.")
     if len(matches) > 1:
-        raise ValueError("Lieferantenerkennung ist mehrdeutig; bitte Lieferant explizit auswählen.")
+        raise ParserError("SUPPLIER_AMBIGUOUS", "Lieferantenerkennung ist mehrdeutig; bitte Lieferant explizit auswählen.")
     return matches[0]

@@ -4,6 +4,8 @@ import unicodedata
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from .errors import ParserError
+
 
 def normalise_unicode_text(value: str | None) -> str:
     if value is None:
@@ -44,7 +46,7 @@ def parse_decimal(value: str | Decimal | int | float | None, locale: str = "de")
     try:
         return Decimal(text)
     except InvalidOperation as exc:
-        raise ValueError(f"Invalid numeric value: {value!r}") from exc
+        raise ParserError("FORMAT_INVALID_NUMBER", f"Invalid numeric value: {value!r}") from exc
 
 
 def parse_date(value: str | None, locale: str = "de") -> date | None:
@@ -66,7 +68,7 @@ def parse_date(value: str | None, locale: str = "de") -> date | None:
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
-    raise ValueError(f"Nicht unterstütztes Datumsformat: {value!r}")
+    raise ParserError("FORMAT_INVALID_DATE", f"Nicht unterstütztes Datumsformat: {value!r}")
 
 
 def decode_upload_bytes(raw_bytes: bytes, encodings: tuple[str, ...] = ("utf-8-sig", "cp1252")) -> tuple[str, str]:
@@ -75,7 +77,7 @@ def decode_upload_bytes(raw_bytes: bytes, encodings: tuple[str, ...] = ("utf-8-s
             return raw_bytes.decode(encoding), encoding
         except UnicodeDecodeError:
             continue
-    raise ValueError("Hochgeladener Belegtext konnte weder mit utf-8-sig noch mit cp1252 dekodiert werden")
+    raise ParserError("FORMAT_UNDECODABLE_TEXT", "Hochgeladener Belegtext konnte weder mit utf-8-sig noch mit cp1252 dekodiert werden")
 
 
 def listify_row(row: str) -> list[str]:

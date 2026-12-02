@@ -1,0 +1,69 @@
+"""Stable codes for parser errors and warnings.
+
+The messages stay German (the documents are German). Every error carries a ``code`` that never changes, so a caller
+can show its own text (for example the English descriptions below) or react to one case. ``ParserError`` is a
+``ValueError``, so code that catches ``ValueError`` keeps working.
+
+Warnings are returned, not raised: ``parsed["warnings"]`` (German text) and ``parsed["warning_codes"]`` (codes, same
+order).
+"""
+
+from __future__ import annotations
+
+CODES: dict[str, str] = {
+    # registry
+    "SUPPLIER_UNSUPPORTED": "No parser for this supplier name.",
+    "SUPPLIER_NOT_DETECTED": "The supplier could not be recognised from the document text.",
+    "SUPPLIER_AMBIGUOUS": "More than one supplier matches the document text; name the supplier explicitly.",
+    # shared
+    "PDFPLUMBER_MISSING": "The pdfplumber package is not installed.",
+    "PDF_NO_PAGES": "The PDF has no readable pages.",
+    "PDF_NO_TEXT": "No text could be extracted from the PDF (scanned image?).",
+    "FORMAT_INVALID_NUMBER": "A number in the document could not be read.",
+    "FORMAT_INVALID_DATE": "A date in the document has an unknown format.",
+    "FORMAT_UNDECODABLE_TEXT": "Text is neither UTF-8 nor Windows-1252.",
+    # Conrad errors
+    "CONRAD_UNSUPPORTED_DOCUMENT_TYPE": "Conrad document is not an invoice (\"Rechnung\").",
+    "CONRAD_LAYOUT_UNKNOWN": "Unknown Conrad invoice layout.",
+    "CONRAD_LAYOUT_AMBIGUOUS": "The document matches more than one Conrad layout.",
+    "CONRAD_NO_DOCUMENT_NUMBER": "Conrad invoice number not found in the header.",
+    "CONRAD_NO_DOCUMENT_DATE": "Conrad invoice date not found in the header.",
+    "CONRAD_HEADER_LABEL_MISSING": "A header label of the Conrad invoice is missing.",
+    "CONRAD_NO_TABLE_HEADER": "The table header of the Conrad invoice was not found.",
+    "CONRAD_NO_WORD_POSITIONS": "Conrad layout B needs word positions from the PDF.",
+    "CONRAD_LINE_UNREADABLE": "Quantity or tax class of a Conrad line could not be read.",
+    "CONRAD_NETTO_ROW_INCOMPLETE": "A NETTO row of the Conrad tax block is incomplete.",
+    "CONRAD_NO_LINES": "No lines could be read from the Conrad invoice.",
+    "CONRAD_NO_TAX_BLOCK": "The tax block (net value and VAT) of the Conrad invoice was not found.",
+    "CONRAD_NO_TOTAL": "The final amount (\"Endbetrag\") of the Conrad invoice was not found.",
+    "CONRAD_QUANTITY_NOT_POSITIVE": "A Conrad line has a quantity of zero or less.",
+    # Conrad warnings (self checks)
+    "CONRAD_CHECK_A": "Line totals + discounts + charges do not add up to the final amount.",
+    "CONRAD_CHECK_B": "Net values + VAT do not add up to the final amount.",
+    "CONRAD_CHECK_C": "Net value x rate does not match the printed VAT of a tax class.",
+    "CONRAD_CHECK_D": "Line total / quantity does not match the printed unit price.",
+    "CONRAD_CHECK_E": "A tax class is missing in the legend; the net price could not be derived.",
+    # Reichelt errors
+    "REICHELT_NOT_REICHELT": "The document is not from Reichelt.",
+    "REICHELT_UNSUPPORTED_DOCUMENT_TYPE": "Reichelt document is not an order confirmation.",
+    "REICHELT_NO_DOCUMENT_NUMBER": "Reichelt document number (I-...) not found.",
+    "REICHELT_NO_DOCUMENT_DATE": "Reichelt document date not found.",
+    "REICHELT_NO_LINES": "No lines could be read from the Reichelt document.",
+    "REICHELT_NO_TOTALS": "The \"Warenwert\" totals of the Reichelt document were not found.",
+    "REICHELT_UNSUPPORTED_VAT": "The derived VAT factor is neither 19% nor 7%.",
+    "REICHELT_FOREIGN_CURRENCY": "A price is not in EUR.",
+    # Reichelt warnings (self checks)
+    "REICHELT_CHECK_A": "Line totals do not add up to the gross \"Warenwert\".",
+    "REICHELT_CHECK_B": "Line total / quantity does not match the printed unit price.",
+    "REICHELT_CHECK_C": "The derived net total differs from the net \"Warenwert\".",
+}
+
+
+class ParserError(ValueError):
+    """A document that cannot be read. ``code`` is one of ``CODES``; the message is German."""
+
+    def __init__(self, code: str, message: str):
+        if code not in CODES:
+            raise KeyError(f"unknown parser error code {code!r}")
+        super().__init__(message)
+        self.code = code

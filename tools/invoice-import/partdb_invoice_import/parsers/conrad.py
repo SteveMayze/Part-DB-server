@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
 
+from .errors import ParserError
 from .formats import normalise_unicode_text, parse_date, parse_decimal
 
 AMOUNT = r"-?\d[\d.]*,\d{2}"
@@ -130,9 +131,9 @@ def _read_layout_a(ctx: _Context) -> _RawDocument:
     invoice_no = _header_value(text, ("Rechnungs-Nr.", "Rechnung Nr"))
     date_text = _header_value(text, ("Rechnungs-/Leistungsdatum", "Rechnungsdatum"))
     if not invoice_no:
-        raise ValueError("Conrad-Belegnummer konnte im Kopfbereich nicht gefunden werden.")
+        raise ParserError("CONRAD_NO_DOCUMENT_NUMBER", "Conrad-Belegnummer konnte im Kopfbereich nicht gefunden werden.")
     if not date_text:
-        raise ValueError("Conrad-Belegdatum konnte im Kopfbereich nicht gefunden werden.")
+        raise ParserError("CONRAD_NO_DOCUMENT_DATE", "Conrad-Belegdatum konnte im Kopfbereich nicht gefunden werden.")
     raw = _RawDocument(invoice_no=invoice_no, invoice_date=parse_date(date_text, locale="de"))
     partial = _partial_delivery_note(text)
     if partial:
@@ -143,7 +144,7 @@ def _read_layout_a(ctx: _Context) -> _RawDocument:
     if start is None:
         start = next((i for i, line in enumerate(lines) if "art.-nr." in line.casefold()), None)
     if start is None:
-        raise ValueError("Conrad-Tabellenkopf wurde nicht gefunden.")
+        raise ParserError("CONRAD_NO_TABLE_HEADER", "Conrad-Tabellenkopf wurde nicht gefunden.")
 
     item_re = re.compile(
         r"^(?P<pos>\d+)\s+(?P<no>\S+)\s+(?P<desc>.+?)\s+(?P<qty>\d+)\s+(?P<tax>\d+)\s+"
@@ -261,7 +262,7 @@ def _values_under_labels(words: list[dict[str, Any]], labels: tuple[str, ...]) -
     for label in labels:
         word = _find_word(words, label)
         if word is None:
-            raise ValueError(f"Conrad-Kopfzeile '{label}' wurde nicht gefunden.")
+            raise ParserError("CONRAD_HEADER_LABEL_MISSING", f"Conrad-Kopfzeile '{label}' wurde nicht gefunden.")
         found.append(word)
     order = sorted(found, key=lambda w: float(w["x0"]))
     values = {}
@@ -347,16 +348,16 @@ def _page_entries(page: dict[str, Any], columns: _Columns) -> list[dict[str, Any
 def _read_layout_b(ctx: _Context) -> _RawDocument:
     pages = ctx.pages
     if not any(page.get("words") for page in pages):
-        raise ValueError("Conrad-Layout B benötigt die Wortpositionen aus der PDF-Datei.")
+        raise ParserError("CONRAD_NO_WORD_POSITIONS", "Conrad-Layout B benötigt die Wortpositionen aus der PDF-Datei.")
 
     first_words = pages[0].get("words") or []
     invoice_no, _customer_no, date_text = _values_under_labels(
         first_words, ("Rechnungs-Nr.", "Kundennummer", "Rechnungs-/Lief.datum")
     )
     if not invoice_no:
-        raise ValueError("Conrad-Belegnummer konnte im Kopfbereich nicht gefunden werden.")
+        raise ParserError("CONRAD_NO_DOCUMENT_NUMBER", "Conrad-Belegnummer konnte im Kopfbereich nicht gefunden werden.")
     if not date_text:
-        raise ValueError("Conrad-Belegdatum konnte im Kopfbereich nicht gefunden werden.")
+        raise ParserError("CONRAD_NO_DOCUMENT_DATE", "Conrad-Belegdatum konnte im Kopfbereich nicht gefunden werden.")
     raw = _RawDocument(invoice_no=invoice_no, invoice_date=parse_date(date_text, locale="de"))
 
     partial = _partial_delivery_note(ctx.text)
@@ -372,7 +373,7 @@ def _read_layout_b(ctx: _Context) -> _RawDocument:
             continue
         entries.extend(_page_entries(page, columns))
     if columns is None:
-        raise ValueError("Conrad-Tabellenkopf (Bestell-Nr.) wurde nicht gefunden.")
+        raise ParserError("CONRAD_NO_TABLE_HEADER", "Conrad-Tabellenkopf (Bestell-Nr.) wurde nicht gefunden.")
 
     info_kind = ""
     in_totals = False
@@ -382,11 +383,12 @@ def _read_layout_b(ctx: _Context) -> _RawDocument:
             if not cells["gesamt"]:
                 quantity = cells["menge"]
                 if not quantity.isdigit():
-                    raise ValueError(f"Zeile {cells['article']} ohne Preis hat keine gültige Menge ({quantity!r}).")
+                    raise ParserError("CONRAD_LINE_UNREADABLE", f"Zeile {cells['article']} ohne Preis hat keine gültige Menge ({quantity!r}).")
                 raw.notes.append(_separate_delivery_note(info_kind or "separat geliefert", int(quantity), cells["article"]))
                 continue
             if not cells["menge"].isdigit() or not re.fullmatch(r"\d+", cells["stk"]):
-                raise ValueError(
+                raise ParserError(
+                    "CONRAD_LINE_UNREADABLE",
                     f"Zeile {cells['article']}: Menge ({cells['menge']!r}) oder Steuerklasse ({cells['stk']!r}) nicht lesbar."
                 )
             raw.lines.append(
@@ -407,7 +409,7 @@ def _read_layout_b(ctx: _Context) -> _RawDocument:
             in_totals = True
             rate = re.search(r"(\d+(?:,\d+)?)\s*%", text)
             if not rate or not cells["stk"] or not re.fullmatch(AMOUNT, cells["einzel"]):
-                raise ValueError(f"NETTO-Zeile ist unvollständig: {text!r}.")
+                raise ParserError("CONRAD_NETTO_ROW_INCOMPLETE", f"NETTO-Zeile ist unvollständig: {text!r}.")
             raw.tax_rows.append(
                 _TaxRow(tax_class=cells["stk"], net=_money(netto.group("net")), rate=_money(rate.group(1)), vat=_money(cells["einzel"]))
             )
@@ -489,7 +491,8 @@ def detect_layout(text: str) -> _Layout:
     if len(complete) == 1:
         return complete[0]
     reason = "Das Conrad-Layout ist mehrdeutig" if complete else "Unbekanntes Conrad-Layout"
-    raise ValueError(f"{reason}. " + " | ".join(report))
+    error_code = "CONRAD_LAYOUT_AMBIGUOUS" if complete else "CONRAD_LAYOUT_UNKNOWN"
+    raise ParserError(error_code, f"{reason}. " + " | ".join(report))
 
 
 # --------------------------------------------------------------------------- shared checks and result
@@ -498,16 +501,18 @@ def detect_layout(text: str) -> _Layout:
 def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dict[str, Any]:
     label = f"{filename} ({raw.invoice_no})" if filename else raw.invoice_no
     if not raw.lines:
-        raise ValueError(f"{label}: Es konnten keine Conrad-Zeilen gelesen werden.")
+        raise ParserError("CONRAD_NO_LINES", f"{label}: Es konnten keine Conrad-Zeilen gelesen werden.")
     if not raw.tax_rows:
-        raise ValueError(f"{label}: Der Steuerblock (Nettowert und Umsatzsteuer) wurde nicht gefunden.")
+        raise ParserError("CONRAD_NO_TAX_BLOCK", f"{label}: Der Steuerblock (Nettowert und Umsatzsteuer) wurde nicht gefunden.")
     if raw.endbetrag is None:
-        raise ValueError(f"{label}: Der Endbetrag wurde nicht gefunden.")
+        raise ParserError("CONRAD_NO_TOTAL", f"{label}: Der Endbetrag wurde nicht gefunden.")
 
     warnings = []
+    warning_codes: list[str] = []
     discount_total = sum((amount for _text, amount in raw.discounts), Decimal("0.00"))
     lines_total = sum((line.total for line in raw.lines), Decimal("0.00"))
     if lines_total + discount_total != raw.endbetrag:
+        warning_codes.append("CONRAD_CHECK_A")
         warnings.append(
             f"{label}: Prüfung a fehlgeschlagen (Summe Gesamtpreise {lines_total:.2f} + Rabatte {discount_total:.2f} "
             f"!= Endbetrag {raw.endbetrag:.2f})."
@@ -515,6 +520,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
     net_sum = sum((row.net for row in raw.tax_rows), Decimal("0.00"))
     vat_sum = sum((row.vat for row in raw.tax_rows), Decimal("0.00"))
     if net_sum + vat_sum != raw.endbetrag:
+        warning_codes.append("CONRAD_CHECK_B")
         warnings.append(
             f"{label}: Prüfung b fehlgeschlagen (Summe NETTO {net_sum:.2f} + Umsatzsteuer {vat_sum:.2f} "
             f"!= Endbetrag {raw.endbetrag:.2f})."
@@ -522,6 +528,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
     for row in raw.tax_rows:
         expected = row.net * row.rate / Decimal(100)
         if abs(expected - row.vat) > _CENT:
+            warning_codes.append("CONRAD_CHECK_C")
             warnings.append(
                 f"{label}: Prüfung c fehlgeschlagen für Steuerklasse {row.tax_class or '?'} "
                 f"(NETTO × Satz = {expected:.2f}, gedruckte Umsatzsteuer {row.vat:.2f})."
@@ -531,11 +538,12 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
     missing_classes: dict[str, list[str]] = {}
     for position, raw_line in enumerate(raw.lines, start=1):
         if raw_line.quantity <= 0:
-            raise ValueError(f"{label}: Menge von {raw_line.supplier_part_no} ist nicht positiv.")
+            raise ParserError("CONRAD_QUANTITY_NOT_POSITIVE", f"{label}: Menge von {raw_line.supplier_part_no} ist nicht positiv.")
         gross_unit = (raw_line.total / Decimal(raw_line.quantity)).quantize(_FOUR, rounding=ROUND_HALF_UP)
         printed_per_piece = raw_line.printed_unit_price / Decimal(_per_unit_divisor(raw_line.description))
         deviation = abs(raw_line.total / Decimal(raw_line.quantity) - printed_per_piece)
         if deviation > Decimal("0.005"):
+            warning_codes.append("CONRAD_CHECK_D")
             warnings.append(
                 f"{label}: Prüfung d fehlgeschlagen für {raw_line.supplier_part_no} "
                 f"(Gesamtpreis ÷ Menge = {gross_unit:.4f}, gedruckter Einzelpreis {printed_per_piece:.4f})."
@@ -565,6 +573,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
         )
 
     for tax_class, article_numbers in missing_classes.items():
+        warning_codes.append("CONRAD_CHECK_E")
         warnings.append(
             f"{label}: Prüfung e fehlgeschlagen (Steuerklasse {tax_class} fehlt in der Legende; betroffen: "
             f"{', '.join(article_numbers)}; Nettopreis nicht ableitbar, der Bruttopreis wird als Nettopreis angezeigt)."
@@ -591,6 +600,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
         "lines": lines,
         "warning": "\n".join(warnings),
         "warnings": warnings,
+        "warning_codes": warning_codes,
     }
 
 
@@ -611,7 +621,7 @@ class ConradInvoiceParser:
         try:
             import pdfplumber
         except ImportError as exc:
-            raise ValueError("Für den PDF-Import wird pdfplumber benötigt.") from exc
+            raise ParserError("PDFPLUMBER_MISSING", "Für den PDF-Import wird pdfplumber benötigt.") from exc
 
         with pdfplumber.open(io.BytesIO(raw_bytes)) as pdf:
             pages = [
@@ -630,14 +640,14 @@ class ConradInvoiceParser:
 
     def parse_pages(self, pages: list[dict[str, Any]], filename: str = "") -> dict[str, Any]:
         if not pages:
-            raise ValueError("Die PDF-Datei konnte nicht gelesen werden (keine Seiten erkannt).")
+            raise ParserError("PDF_NO_PAGES", "Die PDF-Datei konnte nicht gelesen werden (keine Seiten erkannt).")
         text = normalise_unicode_text("\n".join(page["text"] for page in pages))
         if not text:
-            raise ValueError("Der Belegtext ist leer.")
+            raise ParserError("PDF_NO_TEXT", "Der Belegtext ist leer.")
 
         title = _document_title(pages)
         if title.casefold() != "rechnung":
-            raise ValueError(f"Nicht unterstützter Belegtyp bei Conrad: {title or 'Titel nicht erkannt'} (erwartet: Rechnung).")
+            raise ParserError("CONRAD_UNSUPPORTED_DOCUMENT_TYPE", f"Nicht unterstützter Belegtyp bei Conrad: {title or 'Titel nicht erkannt'} (erwartet: Rechnung).")
 
         layout = detect_layout(text)
         raw = layout.reader(_Context(pages=pages, text=text))
