@@ -52,7 +52,12 @@ sure every code used in the parsers is listed there.
 
 Copied from the owner's archived parts app `<old-app-repo>`, commit `664e38b6dfebb9507342e068e5268a7f667ba4ff`
 (`parsers/__init__.py`, `conrad.py`, `reichelt.py`, `formats.py`, `describe.py`), unchanged at first (they use only
-relative imports and no Django). Changes since, each in its own commit: see the git log of this folder.
+relative imports and no Django). Changes since, each in its own commit:
+
+1. Stable codes for errors and warnings (`errors.py`, see above).
+2. Conrad: a flat shipping charge ("Versandkosten...", positive amount, no quantity) counts in check a. Before,
+   an invoice with shipping got a false "Prüfung a" warning (found in I1 on a real invoice). The line still
+   appears in `notes`; the result has a new `charges_total`.
 
 ### Tests ported from the old app
 

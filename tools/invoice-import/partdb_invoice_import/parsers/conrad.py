@@ -28,6 +28,9 @@ LEGEND_RE = re.compile(r"StK\.?\s*(\d+)\s*:\s*(\d+(?:,\d+)?)\s*%")
 PARTIAL_DELIVERY_RE = re.compile(r"Teillieferungen\.?\s*\((\d+)\s*/\s*(\d+)\)")
 PER_UNIT_RE = re.compile(r"Preis\s*/\s*(\d[\d.]*)\s*ST", re.IGNORECASE)
 INFO_BLOCK_RE = re.compile(r"Folgende Artikel werden\s+(.+?)\s*:?$", re.IGNORECASE)
+# Charges that are part of the final amount but are no article line (seen: "Versandkostenpauschale 4,95").
+CHARGE_LABEL_RE = re.compile(r"Versand\w*", re.IGNORECASE)
+POSITIVE_AMOUNT = r"\d[\d.]*,\d{2}"
 ROW_TOLERANCE = 3.0
 
 _CENT = Decimal("0.01")
@@ -58,6 +61,7 @@ class _RawDocument:
     invoice_date: Any
     lines: list[_RawLine] = field(default_factory=list)
     discounts: list[tuple[str, Decimal]] = field(default_factory=list)
+    charges: list[tuple[str, Decimal]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     tax_rows: list[_TaxRow] = field(default_factory=list)
     legend: dict[str, Decimal] = field(default_factory=dict)
@@ -152,6 +156,7 @@ def _read_layout_a(ctx: _Context) -> _RawDocument:
     )
     info_re = re.compile(r"^(?P<no>\d{6,7})\s+(?P<desc>.+?)\s+(?P<qty>\d+)$")
     discount_re = re.compile(rf"^(?P<label>[^\d\s].*?)\s+(?P<amount>-\d[\d.]*,\d{{2}})$")
+    charge_re = re.compile(rf"^(?P<label>{CHARGE_LABEL_RE.pattern}.*?)\s+(?P<amount>{POSITIVE_AMOUNT})$", re.IGNORECASE)
 
     info_kind = ""
     for line in lines[start + 1 :]:
@@ -187,6 +192,9 @@ def _read_layout_a(ctx: _Context) -> _RawDocument:
         if discount:
             raw.discounts.append((discount.group("label"), _money(discount.group("amount"))))
             continue
+        charge = charge_re.match(stripped)
+        if charge:
+            raw.charges.append((charge.group("label"), _money(charge.group("amount"))))
         raw.notes.append(stripped)
 
     raw.legend = _parse_legend(text)
@@ -422,6 +430,9 @@ def _read_layout_b(ctx: _Context) -> _RawDocument:
             continue
         elif re.fullmatch(r"-\d[\d.]*,\d{2}", cells["gesamt"]) and not cells["menge"]:
             raw.discounts.append((cells["desc"], _money(cells["gesamt"])))
+        elif CHARGE_LABEL_RE.match(cells["desc"]) and re.fullmatch(POSITIVE_AMOUNT, cells["gesamt"]) and not cells["menge"]:
+            raw.charges.append((cells["desc"], _money(cells["gesamt"])))
+            raw.notes.append(text)
         else:
             raw.notes.append(text)
 
@@ -510,11 +521,13 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
     warnings = []
     warning_codes: list[str] = []
     discount_total = sum((amount for _text, amount in raw.discounts), Decimal("0.00"))
+    charges_total = sum((amount for _text, amount in raw.charges), Decimal("0.00"))
     lines_total = sum((line.total for line in raw.lines), Decimal("0.00"))
-    if lines_total + discount_total != raw.endbetrag:
+    if lines_total + discount_total + charges_total != raw.endbetrag:
         warning_codes.append("CONRAD_CHECK_A")
         warnings.append(
             f"{label}: Prüfung a fehlgeschlagen (Summe Gesamtpreise {lines_total:.2f} + Rabatte {discount_total:.2f} "
+            f"+ Versandkosten {charges_total:.2f} "
             f"!= Endbetrag {raw.endbetrag:.2f})."
         )
     net_sum = sum((row.net for row in raw.tax_rows), Decimal("0.00"))
@@ -596,6 +609,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
         "gross_total": raw.endbetrag,
         "document_total": raw.endbetrag,
         "discount_total": discount_total,
+        "charges_total": charges_total,
         "notes": notes,
         "lines": lines,
         "warning": "\n".join(warnings),
