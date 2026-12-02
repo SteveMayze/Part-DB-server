@@ -1,6 +1,6 @@
 # ADR 0006: Import parts from supplier PDFs with a fork-only Python tool
 
-- Status: accepted
+- Status: accepted; point 7 superseded by ADR 0007 (2026-12-02)
 - Date: 2026-12-02
 - Phase: I0 of `docs/prompts/INVOICE-IMPORT-PHASES.md`. Background and options:
   `docs/prompts/ANALYSIS-INVOICE-IMPORT-2026-12-01.md`.
@@ -34,6 +34,7 @@ API. The fork may not edit upstream files (`CLAUDE.md` section 2) and runs the o
    API token of that user with the smallest scope that works (found in I1). The token is kept in the **macOS
    Keychain**, never in a file in this repository or in `local/`, and is never printed.
 7. **Stage 2 attachments:** the invoice PDF is uploaded once per document and linked to every part bought on it.
+   *Superseded by ADR 0007: Part-DB attaches a file to one part only; each part gets its own private copy.*
 8. **Next supplier** (phase I7): **Reichelt invoices** first (today only Reichelt order confirmations are parsed).
 9. **Web front end** (phase I7): **planned.** A small rootless container (upload PDF, show the plan, apply) behind the
    gateway at its own path, using the `importer` token as a Podman secret. It comes after stage 2 works, and needs its
