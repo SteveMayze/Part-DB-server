@@ -121,12 +121,14 @@ collect_message() { # message file
 }
 
 collect_tracked() {
-    # Only the fork's own files: those that differ from upstream/master. Upstream's files are public upstream content
-    # (third-party author names, class names), not the owner's data, and the fork never edits them.
-    local list
-    if git -C "$ROOT" rev-parse -q --verify upstream/master >/dev/null; then
-        list() { git -C "$ROOT" diff -z --name-only --diff-filter=ACMR upstream/master -- ; git -C "$ROOT" ls-files -z --others --exclude-standard; }
-        say "scan-tracked: checking the files that differ from upstream/master (the fork's own files)."
+    # Only the fork's own files: those changed since the fork's branch point with upstream/master (the merge base).
+    # Upstream's files are public upstream content (third-party author names and e-mail addresses, class names), not
+    # the owner's data, and the fork never edits them. Comparing with upstream/master itself would also list every
+    # file upstream changed after the last sync, so a fetch alone could make the scan fail on upstream's content.
+    local list base
+    if base=$(git -C "$ROOT" merge-base upstream/master HEAD 2>/dev/null); then
+        list() { git -C "$ROOT" diff -z --name-only --diff-filter=ACMR "$base" -- ; git -C "$ROOT" ls-files -z --others --exclude-standard; }
+        say "scan-tracked: checking the files changed since the branch point with upstream/master (the fork's own files)."
     else
         list() { git -C "$ROOT" ls-files -z; }
         say "scan-tracked: no upstream/master found, checking every tracked file."
