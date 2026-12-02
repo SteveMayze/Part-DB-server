@@ -222,5 +222,6 @@ Acceptance: one real document applied through the API with no duplicate parts; u
   registry entry. Mouser and DigiKey also offer CSV order exports, which may be simpler than PDFs: check first.
 - Web front end: a small rootless container (upload PDF, show the plan, apply) behind the gateway at its own path,
   using the importer user's token as a Podman secret. Needs a request document for `<gateway-repo>` (route) like
-  `GATEWAY-REQUEST-PART-DB.md`, and authentication in front of it. Only if the CLI proves too awkward in daily use.
+  `GATEWAY-REQUEST-PART-DB.md`, and authentication in front of it. Planned (owner, I0, ADR 0006); built after stage 2
+  is in use.
 - KiCad BOM: Part-DB already imports KiCad BOMs into projects (`docs/usage/bom_import.md`); no work needed in the tool.

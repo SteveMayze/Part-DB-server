@@ -1,8 +1,8 @@
 # Upstream files changed by this fork
 
-The fork adds new files only (`CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`). Any upstream-tracked file
-it ever has to change is listed here with the reason, the owner's approval and how to re-apply the change after an
-upstream conflict (`CLAUDE.md`, section 2).
+The fork adds new files only (`CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`, `tools/invoice-import/`).
+Any upstream-tracked file it ever has to change is listed here with the reason, the owner's approval and how to
+re-apply the change after an upstream conflict (`CLAUDE.md`, section 2).
 
 | File | Change | Reason | Approved | Re-apply after a conflict |
 |---|---|---|---|---|

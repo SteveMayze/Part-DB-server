@@ -58,8 +58,8 @@ Rules:
 ## 2. Stay backward compatible with upstream
 
 - **Prefer new files over edits.** Fork-only material lives in new paths that upstream does not use:
-  `CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`. Do not use the names `scripts/`, `db/`, `docker-data/`
-  or `docker-compose.yaml`: upstream's `.gitignore` ignores them.
+  `CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`, `tools/invoice-import/`. Do not use the names
+  `scripts/`, `db/`, `docker-data/` or `docker-compose.yaml`: upstream's `.gitignore` ignores them.
 - **Do not edit upstream-tracked files** (code, `config/`, `.env`, `Dockerfile`, `.gitignore`, `.github/workflows/`,
   `composer.*`, `package.json`, upstream docs). If a change is truly unavoidable it must (a) keep upstream's default
   behaviour unchanged when the fork's settings are absent, (b) be as small as possible, (c) be listed in
@@ -131,7 +131,8 @@ Rules:
     docs/prompts/                 phased Claude Code prompts and cross-repo requests
     docs/fork/                    README, upgrade.md, upstream-sync.md, FORK_CHANGES.md, decisions/
     deploy/podman/                Makefile, Ansible playbooks, Quadlet templates, bin/ helper scripts
-    local/                        real values (tokens.env, inventory.ini, vars.yml) - never tracked
+    tools/invoice-import/         supplier-PDF import tool (Python, runs on the Mac; ADR 0006)
+    local/                        real values (tokens.env, inventory.ini, vars.yml, invoices/) - never tracked
 
 ## 8. Decisions log (details in `docs/fork/decisions/`)
 
@@ -149,3 +150,7 @@ Rules:
 - 2026-11-30: Deployment design (P3): Ansible + Quadlet like the other apps, image `v2.21.3` pinned by digest,
   `APP_ENV=docker`, capabilities only `CHOWN DAC_OVERRIDE NET_BIND_SERVICE SETGID SETUID` (proven by test), language
   `en`, time zone `Europe/Berlin`, currency `EUR`. Quadlet drops `Environment=` lines with a backslash. See ADR 0005.
+- 2026-12-02: Supplier-PDF import (I0): fork-only Python tool in `tools/invoice-import/`, runs on the Mac; stage 1
+  CSV, stage 2 REST API. Parsers copied from the archived `<old-app-repo>` under AGPL-3.0. Stage 2 uses a Part-DB user
+  `importer`, token in the macOS Keychain, invoice PDF attached to every part on it. Next supplier: Reichelt invoices.
+  Web front end planned for I7 (own ADR). Plan: `docs/prompts/INVOICE-IMPORT-PHASES.md`. See ADR 0006.
