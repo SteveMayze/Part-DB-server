@@ -15,6 +15,11 @@ CODES: dict[str, str] = {
     "SUPPLIER_UNSUPPORTED": "No parser for this supplier name.",
     "SUPPLIER_NOT_DETECTED": "The supplier could not be recognised from the document text.",
     "SUPPLIER_AMBIGUOUS": "More than one supplier matches the document text; name the supplier explicitly.",
+    "SUPPLIER_MISMATCH": "The detected supplier is not the one given with --supplier.",
+    # reading files and the mapping (tool)
+    "FILE_UNREADABLE": "The file cannot be opened.",
+    "PDF_UNREADABLE": "The file is not a readable PDF.",
+    "MAPPING_INVALID": "The mapping file (--category-map) is not valid.",
     # shared
     "PDFPLUMBER_MISSING": "The pdfplumber package is not installed.",
     "PDF_NO_PAGES": "The PDF has no readable pages.",

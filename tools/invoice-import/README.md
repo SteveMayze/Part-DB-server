@@ -4,7 +4,8 @@ Turns supplier PDFs into data for Part-DB. Runs on the Mac, not on the server. P
 [`docs/prompts/INVOICE-IMPORT-PHASES.md`](../../docs/prompts/INVOICE-IMPORT-PHASES.md); decisions: ADR 0006 and 0007 in
 [`docs/fork/decisions/`](../../docs/fork/decisions/).
 
-State (phase I2): the PDF **parsers** and their tests. The command that writes a Part-DB import CSV follows in I3.
+State (phase I3): the PDF **parsers** and the command `partdb-invoice-import csv`, which writes a CSV for Part-DB's
+"Tools -> Import parts". Writing through Part-DB's API (stage 2) follows in I5.
 
 | Supplier | Document | Parser |
 |---|---|---|
@@ -40,13 +41,85 @@ in a report.
 
 `make -C tools/invoice-import check` runs `gitleaks` over this folder and the fork's token check.
 
+## Make an import CSV (stage 1)
+
+```sh
+T=tools/invoice-import/.venv/bin/partdb-invoice-import
+$T csv local/invoices/*.pdf --location "Shelf->Box 3" --out local/import.csv
+```
+
+What this does: reads every PDF, prints a summary table, and writes one CSV row per invoice line. Keep the CSV under
+`local/`: it contains your real document numbers and prices.
+
+| Option | Meaning |
+|---|---|
+| `--supplier auto\|conrad\|reichelt` | `auto` (default) detects the supplier; naming one refuses a PDF from another supplier |
+| `--location "Shelf->Box 3"` | storage location for every part, levels separated by `->` (default: none) |
+| `--category-map FILE` | your own mapping (see below), for example `local/invoice-import-map.yaml` |
+| `--out FILE` | output file (default `import.csv`); `-` prints the CSV instead. An existing file is not overwritten without `--force` |
+| `--delimiter ";"` | CSV delimiter; choose the same one as "CSV separator" in Part-DB |
+| `--merge-same-spn` | one row per supplier part number across all PDFs: amounts added, price of the newest document |
+
+**Normal output** is a table with one line per PDF (document number, date, number of lines, total quantity, net sum of
+the lines, the document's net and gross totals, number of warnings) and `N row(s) written to ...`. The exit code is 0.
+
+**If it refuses** (exit code 2, the message starts with `REFUSED`), **no CSV is written at all**, not even for the
+good PDFs. Each failed file is listed with its error code and an English explanation. Typical causes: a credit note
+instead of an invoice, a scanned PDF without text, the wrong `--supplier`.
+
+**Warnings** (for example `Prüfung a fehlgeschlagen`: the line totals do not add up to the document total) do not
+stop the CSV. They are printed under `WARNINGS` and written into the notes of every part from that document, so
+check those parts after the import.
+
+### What the CSV contains
+
+One row = one new part with one stock lot and one price (rules: ADR 0007 and the I1 findings,
+[`docs/fork/invoice-import/spike-2026-12-02.md`](../../docs/fork/invoice-import/spike-2026-12-02.md)).
+
+| Column | Value |
+|---|---|
+| `name` | manufacturer part number; else value + type + footprint (`10k Widerstand 0805`); else the description (max. 60 characters) |
+| `description` | the invoice text |
+| `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`); `Unsorted` if none is found |
+| `footprint` | package from the text, normalised (`SOT23` -> `SOT-23`, `SO-8` -> `SOIC-8`); empty if none |
+| `mpn` | manufacturer part number, if the invoice has one |
+| `tags` | `import:conrad` or `import:reichelt`, and `doc:<document number>` |
+| `needs_review` | always `1` |
+| `storage_location`, `amount` | `--location` and the quantity bought |
+| `supplier`, `spn`, `price` | `Conrad`/`Reichelt`, the supplier's article number, the **net unit price** in EUR (`.` as decimal point) |
+| `notes` | supplier, document number and date, file name, and every parser warning |
+
+The default mapping is [`partdb_invoice_import/mappings/default.yaml`](partdb_invoice_import/mappings/default.yaml).
+Do not edit it for your own wishes: copy the section you want to change (for example `categories:`) into
+`local/invoice-import-map.yaml` and pass `--category-map local/invoice-import-map.yaml`. Entries you list replace the
+defaults; everything else stays.
+
+### Import it in Part-DB
+
+**Tools -> Import parts**, choose the file, then: format `auto`, **CSV separator** `;`, **Path delimiter** `->`, and tick
+**Create unknown data structures**, **Mark all imported parts as "Needs review"** and **Abort on invalid data**.
+Afterwards, find the new parts by their tag (`doc:...`) and clear "needs review" once you have checked them.
+
+### Limitation: importing again creates duplicates
+
+Part-DB's CSV import **always creates new parts**. It does not look for an existing part with the same supplier part
+number. So:
+
+- importing the same CSV twice gives every part twice;
+- a part you bought before becomes a **second part** instead of more stock on the first one;
+- the same article on two PDFs of one run becomes two rows (two parts) unless you use `--merge-same-spn`.
+
+Import each document once, and remember which ones you imported (the `doc:` tag shows it). Adding stock to existing
+parts is what stage 2 (the API route, phase I5) is for.
+
 ## Errors and warnings
 
 A document that cannot be read raises `ParserError` (a `ValueError`) with a German message and a stable `code`, for
-example `CONRAD_NO_TAX_BLOCK`. Problems that still allow reading the document are returned as warnings:
+example `CONRAD_NO_TAX_BLOCK`. The `csv` command adds a few codes of its own (`FILE_UNREADABLE`, `PDF_UNREADABLE`,
+`SUPPLIER_MISMATCH`, `MAPPING_INVALID`). Problems that still allow reading the document are returned as warnings:
 `parsed["warnings"]` (German text) and `parsed["warning_codes"]` (codes in the same order, for example
 `CONRAD_CHECK_A`). All codes with an English description: `partdb_invoice_import/parsers/errors.py`. A test makes
-sure every code used in the parsers is listed there.
+sure every code used in the tool is listed there.
 
 ## Where the parsers come from
 

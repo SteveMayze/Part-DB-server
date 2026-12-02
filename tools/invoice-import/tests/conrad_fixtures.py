@@ -143,3 +143,27 @@ def make_layout_b_pdf(
         pdf.showPage()
     pdf.save()
     return buffer.getvalue()
+
+
+def make_layout_a_pdf(text_lines: list[str], title: str = "Rechnung") -> bytes:
+    """Newer Conrad layout ("layout A"), read as text: a bold title, then one drawn line per text line.
+
+    New in this fork (the old app tested layout A with plain text only). ``text_lines`` are the lines after the
+    title, e.g. the lines of ``test_conrad_layout_a.LAYOUT_A_TEXT`` without its first line.
+    """
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
+    pdf.setFont("Helvetica", 7.0)
+    pdf.drawString(420.0, PAGE_HEIGHT - 60.0, "Conrad Electronic SE")
+    pdf.setFont("Helvetica-Bold", 12.0)
+    pdf.drawString(42.0, PAGE_HEIGHT - 100.0, title)
+    pdf.setFont("Helvetica", 8.0)
+    top = 130.0
+    for line in text_lines:
+        pdf.drawString(42.0, PAGE_HEIGHT - top, line)
+        top += 12.0
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()

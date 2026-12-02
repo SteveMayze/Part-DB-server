@@ -15,11 +15,11 @@ from test_conrad_layout_a import LAYOUT_A_TEXT
 from test_conrad_layouts import discount_doc, parse
 from test_reichelt import _synthetic_pages
 
-PARSERS = Path(__file__).resolve().parents[1] / "partdb_invoice_import" / "parsers"
+PACKAGE = Path(__file__).resolve().parents[1] / "partdb_invoice_import"
 
 
 def _source():
-    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(PARSERS.glob("*.py")) if p.name != "errors.py")
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(PACKAGE.rglob("*.py")) if p.name != "errors.py")
 
 
 def test_no_bare_value_error_is_raised_any_more():
@@ -27,7 +27,7 @@ def test_no_bare_value_error_is_raised_any_more():
 
 
 def test_every_code_used_in_the_source_is_documented_and_every_documented_code_is_used():
-    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT)_[A-Z_]+)"', _source()))
+    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT|FILE|MAPPING)_[A-Z_]+)"', _source()))
     assert used - set(CODES) == set()
     assert set(CODES) - used == set()
 
