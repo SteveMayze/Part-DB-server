@@ -154,3 +154,6 @@ Rules:
   CSV, stage 2 REST API. Parsers copied from the archived `<old-app-repo>` under AGPL-3.0. Stage 2 uses a Part-DB user
   `importer`, token in the macOS Keychain, invoice PDF attached to every part on it. Next supplier: Reichelt invoices.
   Web front end planned for I7 (own ADR). Plan: `docs/prompts/INVOICE-IMPORT-PHASES.md`. See ADR 0006.
+- 2026-12-02: Invoice import after the I1 spike: English category tree with fallback `Unsorted`, flat normalised
+  footprints, suppliers named `Conrad` and `Reichelt`; stage 2 gives every part its own **private** copy of the invoice
+  PDF (replaces ADR 0006 point 7). Findings: `docs/fork/invoice-import/spike-2026-12-02.md`. See ADR 0007.
