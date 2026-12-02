@@ -98,9 +98,10 @@ Run these from the repository root (the folder that contains `CLAUDE.md`).
    If a commit is refused: open the file at the line shown, replace the real value with its token, `git add` it and
    commit again. **Never** use `git commit --no-verify` to get past it.
 
-5. **Check the fork's files** at any time: `make -C deploy/podman token-scan`. It checks every file that differs from
-   upstream (the fork's own files), not upstream's code: upstream's files are public, contain other people's names,
-   and the fork never edits them. Normal output: `scan-tracked: OK, no real value found in tracked files.`
+5. **Check the fork's files** at any time: `make -C deploy/podman token-scan`. It checks every file the fork
+   changed since its branch point with upstream (the fork's own files), not upstream's code: upstream's files are
+   public, contain other people's names and e-mail addresses, and the fork never edits them. Files that upstream
+   changed after the last sync (brought in by `git fetch upstream`) are not the fork's and are skipped too. Normal output: `scan-tracked: OK, no real value found in tracked files.`
    While finishing an upstream merge, files taken unchanged from upstream are skipped by the commit check too.
 
 ## Branches in one paragraph

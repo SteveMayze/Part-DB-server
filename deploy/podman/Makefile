@@ -39,7 +39,7 @@ local-setup: ## write local/inventory.ini and local/vars.yml from local/tokens.e
 	@$(BIN)/local-setup.sh
 
 # ---- checks (change nothing) -------------------------------------------------------------------------------------
-token-scan: ## check the fork's own files (all that differ from upstream) for real values
+token-scan: ## check the fork's own files (changed since the branch point with upstream) for real values
 	@$(BIN)/pre-commit --scan-tracked
 
 secret-scan: ## gitleaks over the fork's own files (tracked and new)
