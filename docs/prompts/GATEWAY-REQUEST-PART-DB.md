@@ -89,3 +89,46 @@ supersedes that point of ADR 0008; `/parts-db/` still gives 404 (or redirects, i
 
 Acceptance: `partdb` database, role and secret exist (names only shown); the rendered Caddyfile validates and the
 tests cover the new route and header; the backup path is in the default list; ADR and `CLAUDE.md` updated.
+
+---
+
+## Part C: containers have no internet access (found in Part-DB's phase I4, 2026-12-02)
+
+Background: Part-DB's info providers (for example Reichelt) fetch part data from the internet. On 2026-12-02 every
+search failed with `Could not resolve host`. A read-only diagnosis from the Part-DB side found:
+
+- **No container on the `gateway` and `db` networks can reach the internet**, not only Part-DB: name lookups of
+  public names fail in `caddy`, in the other app container and in `part-db-web`, and a TCP connection to a public address
+  fails at once (`Couldn't connect ... after 0 ms`). Names of other containers (`postgres`) still resolve.
+- The server itself has an IPv4 default route (from DHCP, NetworkManager). A throw-away container on Podman's
+  **default** network, started on 2026-12-02, reached a public web site without problems.
+- Both networks are plain bridge networks (`internal=false`, no options, no extra routes; `[Network]` has only
+  `NetworkName=`). Rootless Podman 5.4.2, netavark, pasta.
+- The **shared rootless network namespace** (one `pasta` process, started at boot, 2 s after
+  `network-online.target`) has the container subnets but **no default route at all**
+  (`podman unshare --rootless-netns ip -4 route`).
+- Likely cause (not proven): `pasta` copies the host's routes **once, when it starts**. At boot it started before
+  the DHCP IPv4 route was in place (`network-online.target` was reached earlier), and it never learns routes that
+  appear later. Everything has run without internet since the last boot; nothing needed it until now.
+
+1. Read-only first: confirm the findings above on the server (routes in the shared namespace, a public name lookup
+   from `caddy` and from `part-db-web`, the boot order of `network-online.target`, the DHCP lease and the first
+   `pasta` process). Check whether anything of the gateway (certificates, offsite backup, updates) needed outbound
+   access from a container and silently failed.
+2. Immediate repair (needs the owner's go: **all four containers stop briefly**): the shared namespace is only
+   rebuilt when no container uses it any more. Stop every rootless container of `<service-user>`
+   (Part-DB first, the database last), check that the old `pasta` process is gone, start them again (database
+   first), and repeat the checks of step 1. Expect `default via ...` in the shared namespace and a successful
+   lookup of a public name from `part-db-web`.
+3. Lasting fix, so the next boot does not bring the problem back. Propose and let the owner choose, for example:
+   - make the user services wait until the host really has an IPv4 default route (a small `wait-for-default-route`
+     unit that the Quadlets order after), or make `NetworkManager-wait-online` wait for IPv4
+     (`ipv4.may-fail=no` on the connection), which needs sudo: owner's step; or
+   - another way you find in the Podman or pasta documentation for this version.
+   Record the choice in an ADR. Test it with a **reboot** of the server, then the checks of step 1.
+4. Add a check to the gateway's status command: "containers reach the internet: yes/no" (a public name lookup from
+   one container), so the problem shows up without someone needing an info provider.
+
+Acceptance: after a reboot, `part-db-web` resolves and reaches a public web site; the shared namespace has a
+default route; the status command reports it; ADR and `CLAUDE.md` updated. The Part-DB side then re-runs the
+Reichelt search of its phase I4.
