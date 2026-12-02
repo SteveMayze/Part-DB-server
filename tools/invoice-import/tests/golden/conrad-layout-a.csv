@@ -1,0 +1,13 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+IC HEX SCHMITT-TRIGGER TESTTYP SOIC-14;IC HEX SCHMITT-TRIGGER TESTTYP SOIC-14;Unsorted;SOIC-14;;;import:conrad,doc:9700000001;1;Lager->Kiste 1;50;Conrad;1000101;0.0924;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: 9700000001 (invoice, 2030-01-03)
+- File: conrad-layout-a.pdf
+- Parser warnings: none"
+Buchsenleiste 1x6 pol Testmuster Preis / 1.000 ST;Buchsenleiste 1x6 pol Testmuster Preis / 1.000 ST;Connectors->Socket headers;;;;import:conrad,doc:9700000001;1;Lager->Kiste 1;40;Conrad;1000102;0.1239;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: 9700000001 (invoice, 2030-01-03)
+- File: conrad-layout-a.pdf
+- Parser warnings: none"

@@ -9,13 +9,19 @@ description = "Turns supplier PDFs (Conrad invoices, Reichelt order confirmation
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11"
-dependencies = ["pdfplumber>=0.11,<0.12"]
+dependencies = ["pdfplumber>=0.11,<0.12", "PyYAML>=6,<7"]
+
+[project.scripts]
+partdb-invoice-import = "partdb_invoice_import.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "reportlab>=4"]
 
 [tool.setuptools.packages.find]
 include = ["partdb_invoice_import*"]
+
+[tool.setuptools.package-data]
+partdb_invoice_import = ["mappings/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

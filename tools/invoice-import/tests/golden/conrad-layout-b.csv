@@ -1,0 +1,19 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+TESTARTIKEL EINS LÖTSTATION;TESTARTIKEL EINS LÖTSTATION;Unsorted;;;;import:conrad,doc:9700000001;1;Lager->Kiste 1;1;Conrad;1000201;8.3950;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: 9700000001 (invoice, 2030-01-04)
+- File: conrad-layout-b.pdf
+- Parser warnings: none"
+TESTARTIKEL ZWEI TASCHE FÜR GERÄT;TESTARTIKEL ZWEI TASCHE FÜR GERÄT;Unsorted;;;;import:conrad,doc:9700000001;1;Lager->Kiste 1;1;Conrad;1000202;8.3950;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: 9700000001 (invoice, 2030-01-04)
+- File: conrad-layout-b.pdf
+- Parser warnings: none"
+Testartikel drei Labornetzteil;Testartikel drei Labornetzteil;Unsorted;;;;import:conrad,doc:9700000001;1;Lager->Kiste 1;1;Conrad;1000203;66.3866;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: 9700000001 (invoice, 2030-01-04)
+- File: conrad-layout-b.pdf
+- Parser warnings: none"

@@ -1,0 +1,25 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+10k Widerstand 0805;SMD-Widerstand, 0805, 10 kOhm;Passive->Resistors;0805;;;import:reichelt,doc:I-000002;1;Lager->Kiste 1;100;Reichelt;TST 0805 1 10K;0.0168;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Reichelt
+- Document: I-000002 (order confirmation, 2030-01-08)
+- File: reichelt-order.pdf
+- Parser warnings: none"
+LED, 3 mm, bedrahtet, rot;LED, 3 mm, bedrahtet, rot;Optoelectronics->LEDs;;;;import:reichelt,doc:I-000002;1;Lager->Kiste 1;20;Reichelt;TST LED 3MM RT;0.0504;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Reichelt
+- Document: I-000002 (order confirmation, 2030-01-08)
+- File: reichelt-order.pdf
+- Parser warnings: none"
+100nF Kondensator;Keramik-Kondensator 100 nF;Passive->Capacitors;;;;import:reichelt,doc:I-000002;1;Lager->Kiste 1;50;Reichelt;TST KERKO 100N;0.0420;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Reichelt
+- Document: I-000002 (order confirmation, 2030-01-08)
+- File: reichelt-order.pdf
+- Parser warnings: none"
+Transistor NPN SMD SOT23;Transistor NPN SMD SOT23;Semiconductors->Transistors;SOT-23;;;import:reichelt,doc:I-000002;1;Lager->Kiste 1;10;Reichelt;TST SOT23 BC847;0.0840;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Reichelt
+- Document: I-000002 (order confirmation, 2030-01-08)
+- File: reichelt-order.pdf
+- Parser warnings: none"
