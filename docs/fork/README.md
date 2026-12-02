@@ -20,7 +20,18 @@ The rules for working in this repository are in [`CLAUDE.md`](../../CLAUDE.md). 
 | `docs/prompts/` | The phased plan and requests to other repositories. |
 | `docs/fork/` | This guide, [deployment](deployment.md), [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
 | `deploy/podman/` | `Makefile`, Ansible playbooks, the Quadlet template, helper scripts in `bin/` ([guide](deployment.md)). |
-| `local/` | **Your real values. Never committed.** Exists only on your Mac. |
+| `tools/invoice-import/` | Tool that turns supplier PDFs into Part-DB parts (from phase I2 on; see below). |
+| `local/` | **Your real values. Never committed.** Exists only on your Mac. `local/invoices/` holds real supplier PDFs for manual checks. |
+
+## Importing parts from supplier PDFs
+
+The parsers of the earlier parts app read Conrad invoices and Reichelt order confirmations. They are being moved into
+this fork as a small Python tool in `tools/invoice-import/` that runs on your Mac, not on the server. Stage 1 turns a
+PDF into a CSV file for Part-DB's "Tools -> Import parts" screen; stage 2 writes through Part-DB's API, adds stock
+to parts you already have and attaches the invoice PDF. Real invoices go into `local/invoices/` only (never committed;
+the `/local/` line in `.git/info/exclude` already covers it). Plan:
+[`docs/prompts/INVOICE-IMPORT-PHASES.md`](../prompts/INVOICE-IMPORT-PHASES.md), decision:
+[ADR 0006](decisions/0006-invoice-import.md).
 
 ## Tokens: why the docs say `<server-host>` instead of a real name
 
