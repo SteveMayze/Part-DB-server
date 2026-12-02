@@ -1,0 +1,6 @@
+# Fork-only file (tools/invoice-import/ is not used by upstream): local build and test output of the tool.
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+build/
