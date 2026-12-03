@@ -2,6 +2,8 @@
 
     partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt] [--location "Shelf->Box 3"]
                               [--category-map map.yaml] [--out import.csv] [--delimiter ";"] [--merge-same-spn] [--force]
+    partdb-invoice-import plan <pdf>... [--location ...] [--supplier ...] [--category-map ...] [--config ...]
+    partdb-invoice-import apply <pdf>... [same options] [--yes] [--force]
 """
 
 from __future__ import annotations
@@ -12,7 +14,10 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import __version__
+from .api import ApiError, PartDB, urllib_transport
+from .config import DEFAULT_CONFIG, load_settings
 from .csv_export import merge_same_spn, rows_for_document, write_csv
+from .importer import CONFLICT, apply_plan, make_plan
 from .mapping import load_mapping
 from .parsers.errors import CODES, ParserError
 from .reading import SUPPLIER_CHOICES, read_document
@@ -103,6 +108,103 @@ def cmd_csv(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _read_all(pdfs: list[str], supplier: str) -> tuple[list[tuple[dict, Path]], list]:
+    docs, failed = [], []
+    for pdf in pdfs:
+        try:
+            docs.append((read_document(Path(pdf), supplier=supplier), Path(pdf)))
+        except ParserError as exc:
+            failed.append((Path(pdf).name, exc))
+    return docs, failed
+
+
+def _print_plan(plan, mapping) -> None:
+    for line in _summary([d.doc for d in plan.documents], mapping):
+        _say(line)
+    _say("")
+    for document in plan.documents:
+        flag = f"   ALREADY APPLIED ({len(document.already_applied)} part(s) carry doc:{document.doc_no})" \
+            if document.already_applied else ""
+        _say(f"{document.doc_no} ({document.pdf.name}){flag}")
+        for a in document.actions:
+            price = f"{a.row.price:.4f}"
+            if a.kind not in ("NEW", "DONE", "REPAIR") and a.kind != CONFLICT:
+                price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
+                    else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
+            _say(f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}")
+        for warning in document.doc.get("warnings") or []:
+            _say(f"       WARNING: {warning}")
+    if plan.create:
+        _say("")
+        _say("Will be created: " + "; ".join(plan.create))
+
+
+def _api_command(args: argparse.Namespace, execute: bool) -> int:
+    try:
+        mapping = load_mapping(Path(args.category_map) if args.category_map else None)
+        settings = load_settings(Path(args.config))
+    except ParserError as exc:
+        _say(f"REFUSED: {exc.code}: {exc}")
+        return EXIT_REFUSED
+    docs, failed = _read_all(args.pdfs, args.supplier)
+    if failed:
+        _say(f"REFUSED: {len(failed)} of {len(args.pdfs)} file(s) could not be read, so nothing was planned:")
+        for name, exc in failed:
+            _say(f"  {name}: {exc.code}: {exc}")
+        return EXIT_REFUSED
+    numbers = [str(d["invoice_no"]) for d, _ in docs]
+    if len(set(numbers)) != len(numbers):
+        _say("REFUSED: the same document was given twice.")
+        return EXIT_REFUSED
+
+    api = PartDB(settings.base_url, settings.token, urllib_transport(settings.ca_file))
+    try:
+        plan = make_plan(api, docs, mapping, location=args.location)
+    except ApiError as exc:
+        _say(f"REFUSED: Part-DB answered: {exc}")
+        return EXIT_REFUSED
+    _print_plan(plan, mapping)
+    _say("")
+    problems = []
+    if plan.conflicts:
+        problems.append(f"{len(plan.conflicts)} CONFLICT line(s): merge or fix those parts in Part-DB first")
+    if plan.already_applied and not args.force:
+        problems.append("document(s) already applied: " + ", ".join(d.doc_no for d in plan.already_applied)
+                        + " (use --force only if the earlier apply stopped half-way)")
+    if not execute:
+        _say("Dry run: nothing was written." + (" Apply would be refused: " + "; ".join(problems) + "." if problems else
+             " To apply, run the same command with 'apply' instead of 'plan'."))
+        return EXIT_OK
+    if problems:
+        _say("REFUSED: " + "; ".join(problems) + ". Nothing was written.")
+        return EXIT_REFUSED
+    if not args.yes:
+        _say("Back up first if you have not: make -C deploy/podman backup-now")
+        try:
+            answer = input("Apply this plan to Part-DB? Type 'yes': ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() != "yes":
+            _say("Cancelled: nothing was written.")
+            return EXIT_REFUSED
+    try:
+        touched = apply_plan(api, plan, say=_say)
+    except ApiError as exc:
+        _say(f"STOPPED: Part-DB answered: {exc}")
+        _say("Part of the plan may already be written. Find it by the tag doc:<number> (see the routine, 'Undo').")
+        return EXIT_REFUSED
+    _say(f"Done: {len(touched)} part(s) written. Find them by the tag doc:<number>; new parts are marked 'Needs review'.")
+    return EXIT_OK
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    return _api_command(args, execute=False)
+
+
+def cmd_apply(args: argparse.Namespace) -> int:
+    return _api_command(args, execute=True)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="partdb-invoice-import",
@@ -130,6 +232,29 @@ def build_parser() -> argparse.ArgumentParser:
                    help="one row per supplier part number across all documents (amounts added, newest price)")
     p.add_argument("--force", action="store_true", help="overwrite --out if it exists")
     p.set_defaults(func=cmd_csv)
+
+    for name, func, text in (
+        ("plan", cmd_plan, "dry run: show what 'apply' would do in Part-DB (reads only, writes nothing)"),
+        ("apply", cmd_apply, "write the documents into Part-DB through its API, after showing the plan"),
+    ):
+        q = sub.add_parser(name, help=text, description=text[0].upper() + text[1:] + ". A part bought before (same "
+                           "supplier and supplier part number) gets more stock instead of a duplicate; every part gets "
+                           "a private copy of the PDF. Settings and token: --config (see the README).")
+        q.add_argument("pdfs", nargs="+", metavar="PDF", help="supplier documents, applied oldest first")
+        q.add_argument("--supplier", choices=["auto", *SUPPLIER_CHOICES], default="auto",
+                       help="expected supplier; 'auto' (default) detects it, otherwise a mismatch is refused")
+        q.add_argument("--location", default="", metavar="PATH",
+                       help='storage location for the stock, levels separated by "->" (created if missing; default: none)')
+        q.add_argument("--category-map", metavar="YAML", help="mapping file whose sections replace the defaults")
+        q.add_argument("--config", default=str(DEFAULT_CONFIG), metavar="TOML",
+                       help=f"settings file with Part-DB's address and where the token is (default: {DEFAULT_CONFIG})")
+        if name == "apply":
+            q.add_argument("--yes", action="store_true", help="do not ask for confirmation (for scripts and tests)")
+            q.add_argument("--force", action="store_true",
+                           help="apply although parts already carry doc:<number> (only after an apply that stopped half-way)")
+        else:
+            q.set_defaults(force=False, yes=False)
+        q.set_defaults(func=func)
     return parser
 
 

@@ -1,0 +1,119 @@
+"""Integration test against a real, throw-away Part-DB (the pinned image; local/spike/up.sh). Phase I5.
+
+Runs only with `make test-partdb` (marker `partdb`), which sets PARTDB_TEST_URL and PARTDB_TEST_TOKEN_FILE (a file
+holding an Edit API token; the token is never on a command line). Every run uses new made-up document and article
+numbers, so it can be repeated on the same instance. Never point it at the real server.
+"""
+
+import os
+import random
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+import reichelt_fixtures as rx
+from partdb_invoice_import import cli
+
+pytestmark = pytest.mark.partdb
+
+URL = os.environ.get("PARTDB_TEST_URL", "")
+TOKEN_FILE = os.environ.get("PARTDB_TEST_TOKEN_FILE", "")
+
+
+@pytest.fixture(scope="module")
+def numbers():
+    if not URL or not TOKEN_FILE:
+        pytest.fail("PARTDB_TEST_URL and PARTDB_TEST_TOKEN_FILE are not set: run `make test-partdb`")
+    assert urlsplit(URL).hostname in ("127.0.0.1", "localhost"), "only a throw-away Part-DB on this Mac"
+    run = random.randrange(1000, 9999)
+    return {"doc1": f"I-99{run}1", "doc2": f"I-99{run}2", "spn_a": f"TST {run} 10K", "spn_b": f"TST {run} LED",
+            "spn_c": f"TST {run} 1N4148", "location": f"Integrationstest {run}->Kiste 1"}
+
+
+@pytest.fixture(scope="module")
+def run_cli(numbers, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("live")
+    config = folder / "settings.toml"
+    config.write_text(f'base_url = "{URL}"\n[token]\nenv = "PARTDB_LIVE_TOKEN"\n', encoding="utf-8")
+    os.environ["PARTDB_LIVE_TOKEN"] = Path(TOKEN_FILE).read_text(encoding="utf-8").strip()
+
+    def invoke(capsys, command, pdf: Path, *extra):
+        code = cli.main([command, str(pdf), "--location", numbers["location"], "--config", str(config), *extra])
+        captured = capsys.readouterr()
+        return code, captured.out + captured.err
+
+    yield invoke
+    os.environ.pop("PARTDB_LIVE_TOKEN", None)
+
+
+@pytest.fixture(scope="module")
+def pdfs(numbers, tmp_path_factory):
+    folder = tmp_path_factory.mktemp("pdfs")
+    first = rx.make_order_confirmation_pdf(
+        document_no=numbers["doc1"], reference="P0000001", date="10.01.2030",
+        rows=[rx.item(numbers["spn_a"], "SMD-Widerstand, 0805, 10 kOhm", "1", "100", "0,02", "2,00"),
+              rx.item(numbers["spn_b"], "LED, 3 mm, bedrahtet, rot", "1", "20", "0,06", "1,20")],
+        warenwert_gross="3,20", warenwert_net="2,69")
+    second = rx.make_order_confirmation_pdf(
+        document_no=numbers["doc2"], reference="P0000002", date="11.01.2030",
+        rows=[rx.item(numbers["spn_a"], "SMD-Widerstand, 0805, 10 kOhm", "1", "200", "0,03", "6,00"),
+              rx.item(numbers["spn_c"], "Diode 1N4148", "1", "10", "0,05", "0,50")],
+        warenwert_gross="6,50", warenwert_net="5,46")
+    paths = {"first": folder / "first.pdf", "second": folder / "second.pdf"}
+    paths["first"].write_bytes(first)
+    paths["second"].write_bytes(second)
+    return paths
+
+
+def _api():
+    from partdb_invoice_import.api import PartDB, urllib_transport
+
+    return PartDB(URL, Path(TOKEN_FILE).read_text(encoding="utf-8").strip(), urllib_transport())
+
+
+def _part(api, spn):
+    supplier = api.find_by_name("suppliers", "Reichelt")
+    orders = api.orderdetails_for(supplier, spn)
+    return [api.get(o["part"] if isinstance(o["part"], str) else o["part"]["@id"]) for o in orders]
+
+
+def test_1_plan_writes_nothing(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["first"])
+    assert code == 0 and out.count("NEW part") == 2 and "Dry run: nothing was written" in out
+    assert _part(_api(), numbers["spn_a"]) == []
+
+
+def test_2_apply_creates_the_parts(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "apply", pdfs["first"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (part,) = _part(api, numbers["spn_a"])
+    assert part["needs_review"] is True and f"doc:{numbers['doc1']}" in part["tags"]
+    assert [lot["amount"] for lot in part["partLots"]] == [100]
+    attachments = [a for a in part["attachments"] if isinstance(a, dict)]
+    assert [(a["name"], a.get("private")) for a in attachments] == [(f"Invoice {numbers['doc1']}", True)]
+
+
+def test_3_apply_again_is_refused(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "apply", pdfs["first"], "--yes")
+    assert code == 2 and "ALREADY APPLIED" in out
+    assert len(_part(_api(), numbers["spn_a"])) == 1
+
+
+def test_4_overlapping_document_adds_stock(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["second"])
+    assert code == 0 and "ADD STOCK to lot" in out and "0.0168 -> 0.0252" in out
+    code, out = run_cli(capsys, "apply", pdfs["second"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (part,) = _part(api, numbers["spn_a"])  # still one part
+    assert [lot["amount"] for lot in part["partLots"]] == [300]
+    assert part["tags"].endswith(f"doc:{numbers['doc1']},doc:{numbers['doc2']}")
+    (order,) = [o for o in part["orderdetails"]]
+    prices = [api.get(p) if isinstance(p, str) else p for p in order["pricedetails"]]
+    assert [(str(p["price"]), p["min_discount_quantity"]) for p in prices] in ([("0.0252", 1)], [("0.02520", 1)])
+    assert sorted(a["name"] for a in part["attachments"] if isinstance(a, dict)) == \
+        [f"Invoice {numbers['doc1']}", f"Invoice {numbers['doc2']}"]
+    assert all(a.get("private") for a in part["attachments"] if isinstance(a, dict))
+    assert len(_part(api, numbers["spn_c"])) == 1

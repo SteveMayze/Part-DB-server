@@ -3,7 +3,7 @@ PYTHON ?= python3
 PY     := .venv/bin/python
 ROOT   := $(shell git rev-parse --show-toplevel)
 
-.PHONY: help venv test test-samples check clean
+.PHONY: help venv test test-samples test-partdb check clean
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-13s %s\n", $$1, $$2}'
@@ -21,6 +21,11 @@ test: $(PY) ## run the tests (synthetic documents only)
 
 test-samples: $(PY) ## check real PDFs in INVOICE_SAMPLES_DIR (default local/samples); output stays on this Mac
 	INVOICE_SAMPLES_DIR="$${INVOICE_SAMPLES_DIR:-$(ROOT)/local/samples}" $(PY) -m pytest -q -m samples
+
+test-partdb: $(PY) ## integration test against the throw-away Part-DB of local/spike (up.sh, setup.py first)
+	PARTDB_TEST_URL="$${PARTDB_TEST_URL:-http://127.0.0.1:8089/}" \
+	PARTDB_TEST_TOKEN_FILE="$${PARTDB_TEST_TOKEN_FILE:-$(ROOT)/local/spike/api-token}" \
+	$(PY) -m pytest -q -m partdb
 
 check: ## gitleaks over this folder, then the fork's token check
 	gitleaks dir --no-banner --redact --log-level warn --exit-code 1 .

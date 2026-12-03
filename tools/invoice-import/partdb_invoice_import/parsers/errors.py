@@ -20,6 +20,8 @@ CODES: dict[str, str] = {
     "FILE_UNREADABLE": "The file cannot be opened.",
     "PDF_UNREADABLE": "The file is not a readable PDF.",
     "MAPPING_INVALID": "The mapping file (--category-map) is not valid.",
+    "CONFIG_INVALID": "The settings file (--config, local/invoice-import.toml) is missing or not valid.",
+    "CONFIG_TOKEN_MISSING": "No API token found (Keychain item or environment variable named in the settings).",
     # shared
     "PDFPLUMBER_MISSING": "The pdfplumber package is not installed.",
     "PDF_NO_PAGES": "The PDF has no readable pages.",

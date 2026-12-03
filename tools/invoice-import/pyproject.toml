@@ -25,5 +25,8 @@ partdb_invoice_import = ["mappings/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -m 'not samples'"
-markers = ["samples: runs on real PDFs from INVOICE_SAMPLES_DIR (local only; run with make test-samples)"]
+addopts = "-ra -m 'not samples and not partdb'"
+markers = [
+    "samples: runs on real PDFs from INVOICE_SAMPLES_DIR (local only; run with make test-samples)",
+    "partdb: runs against a throw-away Part-DB on this Mac (run with make test-partdb)",
+]
