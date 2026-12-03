@@ -157,3 +157,7 @@ Rules:
 - 2026-12-02: Invoice import after the I1 spike: English category tree with fallback `Unsorted`, flat normalised
   footprints, suppliers named `Conrad` and `Reichelt`; stage 2 gives every part its own **private** copy of the invoice
   PDF (replaces ADR 0006 point 7). Findings: `docs/fork/invoice-import/spike-2026-12-02.md`. See ADR 0007.
+- 2026-12-03: Enrichment after a CSV import (I4): invoice data (supplier, article number, price, amount) stays as
+  imported; part data may come from any provider (Reichelt by article number, then DigiKey by MPN). Extra supplier
+  entries from DigiKey are kept for now. Mapping gets `description_keywords` (jumper wires -> Breadboard).
+  See ADR 0008.
