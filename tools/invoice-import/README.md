@@ -4,8 +4,9 @@ Turns supplier PDFs into data for Part-DB. Runs on the Mac, not on the server. P
 [`docs/prompts/INVOICE-IMPORT-PHASES.md`](../../docs/prompts/INVOICE-IMPORT-PHASES.md); decisions: ADR 0006 and 0007 in
 [`docs/fork/decisions/`](../../docs/fork/decisions/).
 
-State (phase I3): the PDF **parsers** and the command `partdb-invoice-import csv`, which writes a CSV for Part-DB's
-"Tools -> Import parts". Writing through Part-DB's API (stage 2) follows in I5.
+State (phase I5): the PDF **parsers**; stage 1, `partdb-invoice-import csv`, which writes a CSV for Part-DB's
+"Tools -> Import parts"; and stage 2, `plan` and `apply`, which write through Part-DB's API and add stock to parts
+you already have. Using stage 2 on the server is phase I6.
 
 | Supplier | Document | Parser |
 |---|---|---|
@@ -38,6 +39,10 @@ make -C tools/invoice-import test-samples    # every PDF in local/samples (or IN
 
 Its output names files only by number ("file 2") and replaces every digit of a message with `#`, so it can be quoted
 in a report.
+
+`make -C tools/invoice-import test-partdb` runs the stage-2 integration test against the throw-away Part-DB on this
+Mac (`local/spike/up.sh`, then `python3 -I local/spike/setup.py` for an API token). It refuses any other address.
+Normal output: `4 passed`.
 
 `make -C tools/invoice-import check` runs `gitleaks` over this folder and the fork's token check.
 
@@ -112,13 +117,79 @@ number. So:
 - the same article on two PDFs of one run becomes two rows (two parts) unless you use `--merge-same-spn`.
 
 Import each document once, and remember which ones you imported (the `doc:` tag shows it). Adding stock to existing
-parts is what stage 2 (the API route, phase I5) is for.
+parts is what stage 2 (below) is for.
+
+## Write into Part-DB through its API (stage 2)
+
+```sh
+T=tools/invoice-import/.venv/bin/partdb-invoice-import
+$T plan  local/invoices/*.pdf --location "Shelf->Box 3"     # dry run: shows what would happen, writes nothing
+$T apply local/invoices/*.pdf --location "Shelf->Box 3"     # shows the same plan, asks, then writes it
+```
+
+**What it does.** For every line of every document it looks for a part you already have with the **same supplier
+and supplier part number** (only the invoice's supplier; entries from other suppliers such as DigiKey are never
+changed, ADR 0008), and plans one of:
+
+| Plan | Meaning |
+|---|---|
+| `NEW part` | creates the part, a stock lot, the order details (supplier and number) and the net price, like the CSV |
+| `ADD STOCK to lot #n of part #m` | the part has one lot in `--location`: its amount goes up |
+| `ADD LOT to part #m` | the part exists but not (or more than once) in `--location`: a new lot |
+| `ADD STOCK to the new part of ...` | the same article twice in this run: one part, the amounts added |
+| `CONFLICT` | several parts have this number: merge them in Part-DB first; `apply` refuses until then |
+| `DONE before` / `REPAIR` | only after `--force`, see below |
+
+The price column shows the old and the new net unit price (`0.0168 -> 0.0252`). Part-DB keeps **one** price per
+quantity, so the new price replaces the old one; the invoice is the history. Documents are applied oldest first,
+so the newest price wins. Every part on a document gets its own **private** copy of the PDF (attachment type
+`Invoice`, ADR 0007), its tags get `doc:<number>`, and its notes the document block. New parts are marked "Needs
+review". Storage locations, categories, footprints, suppliers and the attachment type are created when missing; the
+plan lists them under "Will be created".
+
+**Safety.**
+
+- `plan` only reads. `apply` shows the plan and asks for `yes` (`--yes` skips the question, for tests).
+- If one PDF cannot be read, nothing is planned or written (like the CSV). The same document twice in one run is
+  refused.
+- A document is **applied only once**: if parts already carry its `doc:<number>` tag, `apply` refuses.
+- If `apply` stops half-way (`STOPPED: Part-DB answered ...`), run the same `apply` again with `--force`. Lines
+  already written are `DONE before` and skipped (no stock is added twice); a part that was created but has no order
+  details yet is completed (`REPAIR`); the rest is applied.
+- Back up first (`make -C deploy/podman backup-now`); the routine's "Undo" works for stage 2 too (tag `doc:...`).
+
+### Settings and token
+
+The commands read `local/invoice-import.toml` (untracked; another file with `--config`):
+
+```toml
+base_url = "https://server.example.internal/part-db/"   # Part-DB's address, as in the browser
+# ca_file = "local/ca.pem"   # only if this Mac does not trust the server's certificate
+[token]
+keychain_service = "partdb-invoice-import"
+keychain_account = "importer"
+# env = "PARTDB_TOKEN"       # or: the name of an environment variable that holds the token
+```
+
+The **API token** is made in Part-DB under **User settings -> API tokens**, level **Edit** (enough to create parts,
+lots, order details, prices and attachments). The user needs the permissions "API -> Access API" and "API -> Manage
+API tokens" (I1). Put it into the macOS **Keychain** (the Mac's password store) without it appearing on screen or in
+the shell history:
+
+```sh
+security add-generic-password -s partdb-invoice-import -a importer -w
+```
+
+What this does: stores a password item named `partdb-invoice-import` for the account `importer`. With `-w` last and
+no value, it **asks** for the token twice; paste it there. Normal output: nothing. If the item exists already, add
+`-U` to replace it. The tool reads it with `security find-generic-password` (macOS may ask once to allow that).
+The token is never printed; a refused token shows as `HTTP 401 (token wrong or expired)`.
 
 ## Errors and warnings
 
 A document that cannot be read raises `ParserError` (a `ValueError`) with a German message and a stable `code`, for
-example `CONRAD_NO_TAX_BLOCK`. The `csv` command adds a few codes of its own (`FILE_UNREADABLE`, `PDF_UNREADABLE`,
-`SUPPLIER_MISMATCH`, `MAPPING_INVALID`). Problems that still allow reading the document are returned as warnings:
+example `CONRAD_NO_TAX_BLOCK`. The commands add a few codes of their own (`FILE_UNREADABLE`, `PDF_UNREADABLE`, `SUPPLIER_MISMATCH`,
+`MAPPING_INVALID`, `CONFIG_INVALID`, `CONFIG_TOKEN_MISSING`). Problems that still allow reading the document are returned as warnings:
 `parsed["warnings"]` (German text) and `parsed["warning_codes"]` (codes in the same order, for example
 `CONRAD_CHECK_A`). All codes with an English description: `partdb_invoice_import/parsers/errors.py`. A test makes
 sure every code used in the tool is listed there.
