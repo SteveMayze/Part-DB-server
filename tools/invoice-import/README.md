@@ -80,7 +80,7 @@ One row = one new part with one stock lot and one price (rules: ADR 0007 and the
 |---|---|
 | `name` | manufacturer part number; else value + type + footprint (`10k Widerstand 0805`); else the description (max. 60 characters) |
 | `description` | the invoice text |
-| `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`); `Unsorted` if none is found |
+| `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`), else from a word in the description (`Drahtbrücke`); `Unsorted` if neither matches |
 | `footprint` | package from the text, normalised (`SOT23` -> `SOT-23`, `SO-8` -> `SOIC-8`); empty if none |
 | `mpn` | manufacturer part number, if the invoice has one |
 | `tags` | `import:conrad` or `import:reichelt`, and `doc:<document number>` |
@@ -91,7 +91,9 @@ One row = one new part with one stock lot and one price (rules: ADR 0007 and the
 
 The default mapping is [`partdb_invoice_import/mappings/default.yaml`](partdb_invoice_import/mappings/default.yaml).
 Do not edit it for your own wishes: copy the section you want to change (for example `categories:`) into
-`local/invoice-import-map.yaml` and pass `--category-map local/invoice-import-map.yaml`. Entries you list replace the
+`local/invoice-import-map.yaml` and pass `--category-map local/invoice-import-map.yaml`. For a part whose type the
+tool does not recognise, add a word of its description under `description_keywords:` (for example
+`Gehäuse: Mechanics->Enclosures`). Entries you list replace the
 defaults; everything else stays.
 
 ### Import it in Part-DB

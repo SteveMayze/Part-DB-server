@@ -18,6 +18,7 @@ _PACKAGE_RE = re.compile(r"^([A-Z]+)-?(\d+)$")
 class Mapping:
     suppliers: dict[str, str] = field(default_factory=dict)
     categories: dict[str, str] = field(default_factory=dict)
+    description_keywords: dict[str, str] = field(default_factory=dict)
     fallback_category: str = "Unsorted"
     rename_families: dict[str, str] = field(default_factory=dict)
     ignore_footprints: set[str] = field(default_factory=set)
@@ -25,10 +26,15 @@ class Mapping:
     def supplier(self, parser_supplier: str) -> str:
         return self.suppliers.get(parser_supplier, parser_supplier)
 
-    def category(self, part_type: str) -> str:
+    def category(self, part_type: str, description: str = "") -> str:
+        """Known part type first, then words in the description, then the fallback."""
         wanted = (part_type or "").strip().casefold()
         for name, path in self.categories.items():
             if name.casefold() == wanted:
+                return path
+        text = (description or "").casefold()
+        for word, path in self.description_keywords.items():
+            if word.casefold() in text:
                 return path
         return self.fallback_category
 
@@ -51,14 +57,14 @@ def _read_yaml(text: str, origin: str) -> dict:
         raise ParserError("MAPPING_INVALID", f"{origin}: not valid YAML ({exc.__class__.__name__}).") from exc
     if not isinstance(data, dict):
         raise ParserError("MAPPING_INVALID", f"{origin}: expected sections such as 'categories:' at the top level.")
-    unknown = set(data) - {"suppliers", "categories", "fallback_category", "footprints"}
+    unknown = set(data) - {"suppliers", "categories", "description_keywords", "fallback_category", "footprints"}
     if unknown:
         raise ParserError("MAPPING_INVALID", f"{origin}: unknown section(s) {', '.join(sorted(unknown))}.")
     return data
 
 
 def _apply(mapping: Mapping, data: dict, origin: str) -> None:
-    for key in ("suppliers", "categories"):
+    for key in ("suppliers", "categories", "description_keywords"):
         section = data.get(key)
         if section is None:
             continue
