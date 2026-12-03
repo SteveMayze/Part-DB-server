@@ -30,6 +30,12 @@ categories:
   Steckverbinder: Connectors->Other
   Quarz: Frequency control->Crystals
 
+# Words in the description -> category, for parts whose type is not in the table above (describe.py does not
+# recognise it). Checked in this order; matching ignores upper/lower case and also finds the word inside longer
+# words ("Drahtbrücke" matches "Drahtbrücken").
+description_keywords:
+  Drahtbrücke: Development Boards->Dev Board Miscellaneous->Breadboard
+
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
 fallback_category: Unsorted
 

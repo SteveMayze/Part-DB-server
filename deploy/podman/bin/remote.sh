@@ -21,7 +21,7 @@ case "${1:-}" in
     n=${2:-100}; [[ "$n" =~ ^[0-9]+$ ]] || { echo "N must be a number"; exit 1; }
     # The first migration prints the initial admin password: such lines are never shown here.
     ssh "$target" "$env journalctl --user -u $unit.service -n $n --no-pager -o short-iso" \
-      | sed -E '/[Pp]ass(word)?/c\[line hidden: it mentions a password; read it on the server if you need it]'
+      | sed -E 's/.*[Pp]ass(word)?.*/[line hidden: it mentions a password; read it on the server if you need it]/'
     ;;
   console)
     shift; [ $# -gt 0 ] || { echo 'Give CMD="...", for example: make console CMD="partdb:check-requirements"'; exit 1; }

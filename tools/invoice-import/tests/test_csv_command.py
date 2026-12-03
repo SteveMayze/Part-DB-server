@@ -238,6 +238,22 @@ def test_category_lookup_ignores_case_and_falls_back():
     assert mapping.supplier("Conrad Electronic SE") == "Conrad"
 
 
+def test_description_keywords_after_known_types():
+    mapping = load_mapping()
+    jumper = "Flexible Drahtbrücken, 15 cm, Testmuster"
+    assert mapping.category("", jumper) == "Development Boards->Dev Board Miscellaneous->Breadboard"
+    assert mapping.category("Widerstand", "Widerstand mit Drahtbrücke") == "Passive->Resistors"  # type wins
+    assert mapping.category("", "Gehäuse") == "Unsorted"
+
+
+def test_description_keywords_override(tmp_path):
+    override = tmp_path / "map.yaml"
+    override.write_text("description_keywords:\n  Gehäuse: Mechanics->Enclosures\n", encoding="utf-8")
+    mapping = load_mapping(override)
+    assert mapping.category("", "Kunststoff-Gehäuse, grau") == "Mechanics->Enclosures"
+    assert mapping.category("", "Flexible Drahtbrücken") == "Development Boards->Dev Board Miscellaneous->Breadboard"
+
+
 def test_name_rules():
     assert part_name({"mf_part_no": "BC847B"}, {"value": "x", "part_type": "y"}, "") == "BC847B"
     assert part_name({"mf_part_no": ""}, {"value": "100nF", "part_type": "Kondensator"}, "0805") == "100nF Kondensator 0805"

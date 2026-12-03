@@ -42,6 +42,8 @@ tools/invoice-import/.venv/bin/partdb-invoice-import csv local/invoices/*.pdf --
 and import `local/import.csv` in Part-DB under **Tools -> Import parts**. **Import every document only once:** the
 CSV import always creates new parts, so a second import (or a part bought again) gives duplicates. Details, options
 and the import settings: [`tools/invoice-import/README.md`](../../tools/invoice-import/README.md).
+The whole routine as a checklist (backup, CSV, import, enrichment, review, undo):
+[`invoice-import/routine.md`](invoice-import/routine.md).
 
 ## Tokens: why the docs say `<server-host>` instead of a real name
 
