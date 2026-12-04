@@ -37,7 +37,11 @@ def urllib_transport(ca_file: str | None = None, timeout: float = 60.0) -> Trans
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
         except urllib.error.URLError as exc:
-            raise ApiError(method, urlsplit(url).path, 0, f"no connection ({exc.reason})") from None
+            hint = ""
+            if "CERTIFICATE_VERIFY_FAILED" in str(exc.reason):
+                hint = ("; this Mac's Python does not trust the server's certificate: set ca_file in the settings "
+                        "(see the README, 'Settings and token')")
+            raise ApiError(method, urlsplit(url).path, 0, f"no connection ({exc.reason}){hint}") from None
 
     return send
 

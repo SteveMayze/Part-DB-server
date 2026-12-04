@@ -16,7 +16,7 @@ PLAYBOOKS := deploy status rollback render
 
 .PHONY: help hooks ansible-setup local-setup token-scan secret-scan lint syntax render render-test check \
         deploy deploy-check status logs console start stop restart backup-now restore-drill rollback upgrade \
-        sync sync-check
+        sync sync-check invoice-import-contract
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -98,6 +98,9 @@ restore-drill: ## (phase P6) restore the newest attachment backup into a scratch
 rollback: ## go back to the previous image (asks you to type ROLLBACK)
 	@printf 'This goes back to the previously deployed Part-DB image. Type ROLLBACK to continue: '; read a; test "$$a" = ROLLBACK
 	$(ANSIBLE) rollback.yml -e confirm=ROLLBACK
+
+invoice-import-contract: ## before an upgrade: invoice import vs. IMAGE=repo:tag on this Mac (default: pinned)
+	@$(BIN)/invoice-import-contract.sh "$(IMAGE)"
 
 upgrade: ## (phase P6) guided upgrade; until then follow docs/fork/deployment.md, "Upgrading"
 	@echo "The upgrade target arrives in phase P6. Until then: docs/fork/deployment.md, section Upgrading."; exit 1

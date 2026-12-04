@@ -25,6 +25,7 @@ test-samples: $(PY) ## check real PDFs in INVOICE_SAMPLES_DIR (default local/sam
 test-partdb: $(PY) ## integration test against the throw-away Part-DB of local/spike (up.sh, setup.py first)
 	PARTDB_TEST_URL="$${PARTDB_TEST_URL:-http://127.0.0.1:8089/}" \
 	PARTDB_TEST_TOKEN_FILE="$${PARTDB_TEST_TOKEN_FILE:-$(ROOT)/local/spike/api-token}" \
+	PARTDB_TEST_ADMIN_PASSWORD_FILE="$${PARTDB_TEST_ADMIN_PASSWORD_FILE:-$(ROOT)/local/spike/admin-password}" \
 	$(PY) -m pytest -q -m partdb
 
 check: ## gitleaks over this folder, then the fork's token check

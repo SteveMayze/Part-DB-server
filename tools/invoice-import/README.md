@@ -44,6 +44,11 @@ in a report.
 Mac (`local/spike/up.sh`, then `python3 -I local/spike/setup.py` for an API token). It refuses any other address.
 Normal output: `4 passed`.
 
+Before an upgrade of Part-DB, `make -C deploy/podman invoice-import-contract IMAGE=...` runs all of this against
+a throw-away Part-DB from the new image, including a CSV import through the web form and an `importer` user with
+only the routine's rights (`docs/fork/deployment.md`, "Upgrading"). `make test-partdb` also needs
+`local/spike/admin-password` for its CSV test.
+
 `make -C tools/invoice-import check` runs `gitleaks` over this folder and the fork's token check.
 
 ## Make an import CSV (stage 1)
@@ -164,7 +169,7 @@ The commands read `local/invoice-import.toml` (untracked; another file with `--c
 
 ```toml
 base_url = "https://server.example.internal/part-db/"   # Part-DB's address, as in the browser
-# ca_file = "local/ca.pem"   # only if this Mac does not trust the server's certificate
+ca_file = "local/caddy-root.pem"   # the gateway's own Caddy root certificate (routine.md, "Once"); before [token]
 [token]
 keychain_service = "partdb-invoice-import"
 keychain_account = "importer"
@@ -173,7 +178,9 @@ keychain_account = "importer"
 
 The **API token** is made in Part-DB under **User settings -> API tokens**, level **Edit** (enough to create parts,
 lots, order details, prices and attachments). The user needs the permissions "API -> Access API" and "API -> Manage
-API tokens" (I1). Put it into the macOS **Keychain** (the Mac's password store) without it appearing on screen or in
+API tokens" (I1); on the server this is the dedicated user `importer` in group `users`, set up as described in
+[`docs/fork/invoice-import/routine.md`](../../docs/fork/invoice-import/routine.md), "Once". Put it into the macOS
+**Keychain** (the Mac's password store) without it appearing on screen or in
 the shell history:
 
 ```sh

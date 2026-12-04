@@ -64,6 +64,16 @@ def test_plan_reads_only_and_lists_what_it_creates(api, fake, tmp_path):
     assert "supplier 'Reichelt'" in plan.create
 
 
+
+def test_lines_done_before_do_not_list_structures(api, fake, tmp_path):
+    """A document applied before lists no category or footprint to create, even if one was removed since (I6)."""
+    apply_plan(api, _plan(api, tmp_path, reichelt_doc()), say=lambda _: None)
+    fake.data["categories"].clear()
+    fake.data["footprints"].clear()
+    plan = _plan(api, tmp_path, reichelt_doc())
+    assert {a.kind for a in plan.documents[0].actions} == {"DONE"}
+    assert not [c for c in plan.create if c.startswith(("category", "footprint"))]
+
 def test_requests_use_the_base_path_and_the_token(api, fake, tmp_path):
     _plan(api, tmp_path, reichelt_doc())
     assert fake.requests and all(path.startswith(PREFIX + "/api/") for _, path in fake.requests)
@@ -299,6 +309,28 @@ def test_settings_refused(tmp_path, text, code):
     with pytest.raises(ParserError) as exc:
         load_settings(path, environ={"T": "x"})
     assert exc.value.code == code
+
+
+def test_ca_file_must_exist(tmp_path):
+    path = tmp_path / "s.toml"
+    path.write_text(f'base_url = "{BASE}"\nca_file = "{tmp_path}/none.pem"\n[token]\nenv = "T"\n', encoding="utf-8")
+    with pytest.raises(ParserError) as exc:
+        load_settings(path, environ={"T": "x"})
+    assert exc.value.code == "CONFIG_INVALID" and "ca_file" in str(exc.value)
+
+
+def test_certificate_error_gives_a_hint(monkeypatch):
+    import ssl
+    import urllib.error
+    from partdb_invoice_import import api as api_module
+
+    def refuse(*args, **kwargs):
+        raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"))
+
+    monkeypatch.setattr(api_module.urllib.request, "urlopen", refuse)
+    with pytest.raises(ApiError) as exc:
+        PartDB(BASE, TOKEN, api_module.urllib_transport()).token_info()
+    assert "set ca_file" in str(exc.value) and TOKEN not in str(exc.value)
 
 
 def test_missing_settings_file(tmp_path):

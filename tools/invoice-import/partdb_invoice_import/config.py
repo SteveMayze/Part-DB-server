@@ -82,4 +82,7 @@ def load_settings(path: Path | None = None, environ: dict | None = None) -> Sett
         raise ParserError("CONFIG_TOKEN_MISSING", f"{path}: kein Token (weder Umgebungsvariable noch Schlüsselbund).")
 
     ca_file = data.get("ca_file")
+    if ca_file and not Path(str(ca_file)).is_file():
+        raise ParserError("CONFIG_INVALID", f"{path}: ca_file {ca_file!r} fehlt (Pfad relativ zum Aufrufordner, "
+                                            "meist dem Repository).")
     return Settings(base_url=base_url, token=token, ca_file=str(ca_file) if ca_file else None)
