@@ -130,11 +130,6 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
         orphans = [part for part in (api.get(iri) for iri in applied) if not part.get("orderdetails")]
         actions = []
         for line_no, row in enumerate(rows, 1):
-            for kind, path, label in (("categories", row.category, "category"), ("footprints", row.footprint, "footprint")):
-                if path and (kind, path) not in planned_paths:
-                    planned_paths.add((kind, path))
-                    if api.find_path(kind, path)[1]:
-                        create.append(f"{label} {path!r}")
             if row.supplier not in supplier_iris:
                 supplier_iris[row.supplier] = api.find_by_name("suppliers", row.supplier)
                 if not supplier_iris[row.supplier]:
@@ -175,6 +170,12 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
                 action.old_price = new_parts[key].row.price
             else:
                 new_parts[key] = action
+            if action.kind in (NEW, REPAIR):  # only these give a part its category and footprint
+                for kind, path, label in (("categories", row.category, "category"), ("footprints", row.footprint, "footprint")):
+                    if path and (kind, path) not in planned_paths:
+                        planned_paths.add((kind, path))
+                        if api.find_path(kind, path)[1]:
+                            create.append(f"{label} {path!r}")
             actions.append(action)
         plans.append(DocumentPlan(doc=doc, pdf=pdf, actions=actions, already_applied=applied))
 

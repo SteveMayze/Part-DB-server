@@ -64,6 +64,16 @@ def test_plan_reads_only_and_lists_what_it_creates(api, fake, tmp_path):
     assert "supplier 'Reichelt'" in plan.create
 
 
+
+def test_lines_done_before_do_not_list_structures(api, fake, tmp_path):
+    """A document applied before lists no category or footprint to create, even if one was removed since (I6)."""
+    apply_plan(api, _plan(api, tmp_path, reichelt_doc()), say=lambda _: None)
+    fake.data["categories"].clear()
+    fake.data["footprints"].clear()
+    plan = _plan(api, tmp_path, reichelt_doc())
+    assert {a.kind for a in plan.documents[0].actions} == {"DONE"}
+    assert not [c for c in plan.create if c.startswith(("category", "footprint"))]
+
 def test_requests_use_the_base_path_and_the_token(api, fake, tmp_path):
     _plan(api, tmp_path, reichelt_doc())
     assert fake.requests and all(path.startswith(PREFIX + "/api/") for _, path in fake.requests)

@@ -176,3 +176,14 @@ Needs an admin login (upstream reserves "Import parts" for admins). Instead of s
   (`description_keywords`, ADR 0008). On the four sample PDFs `Unsorted` went from 8 of 19 rows to 5.
 - DigiKey works after setting up a **Production** app with the Product Information API and connecting OAuth.
 - Not checked: whether the Reichelt provider's price equals the imported net price ("include VAT" off).
+
+## Findings from the first API run (phase I6, 2026-12-04)
+
+- Python on the Mac did not trust the server's certificate (`CERTIFICATE_VERIFY_FAILED`): the gateway's Caddy signs
+  it with its own local authority, which only the Mac's Keychain trusts. Fixed with `ca_file` ("Once", step 4).
+- `plan` over all four sample PDFs: the three documents imported through CSV in I4 showed `ALREADY APPLIED` with
+  every line `DONE before`, so no duplicates; the new Conrad invoice showed 4 `NEW part` lines (none of its articles
+  had been bought before).
+- `apply` of that one invoice: 4 parts created, a private copy of the PDF attached to each, the missing storage
+  location and the attachment type `Invoice` created.
+- `plan` listed categories to create for lines that were already done; fixed (only new or repaired parts count).
