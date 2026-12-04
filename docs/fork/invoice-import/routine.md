@@ -38,9 +38,21 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
   4. Create `local/invoice-import.toml` (never committed) with Part-DB's address as in the browser:
 
          base_url = "https://<server-host>/part-db/"
+         ca_file = "local/caddy-root.pem"
          [token]
          keychain_service = "partdb-invoice-import"
          keychain_account = "importer"
+
+     `ca_file` (above `[token]`, or TOML counts it as part of that section): the gateway's Caddy signs the server's
+     certificate with its own small certificate authority. The Mac trusts it (its root certificate is in the
+     Keychain), but the tool's Python only knows the public authorities. Export the root certificate once, from the
+     repository root:
+
+         security find-certificate -a -c "Caddy Local Authority" -p > local/caddy-root.pem
+
+     What it does: copies the public root certificate(s) named "Caddy Local Authority ..." from the Keychain into a
+     file (nothing secret). Normal output: nothing; the file starts with `-----BEGIN CERTIFICATE-----`. Without it
+     the tool stops with `CERTIFICATE_VERIFY_FAILED`. If the gateway ever creates a new Caddy root, export it again.
 
   5. Check: `tools/invoice-import/.venv/bin/partdb-invoice-import plan local/invoices/<a document>.pdf` prints a
      plan and `Dry run: nothing was written.` (macOS may ask once whether `security` may read the item: Allow).

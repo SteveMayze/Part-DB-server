@@ -169,7 +169,7 @@ The commands read `local/invoice-import.toml` (untracked; another file with `--c
 
 ```toml
 base_url = "https://server.example.internal/part-db/"   # Part-DB's address, as in the browser
-# ca_file = "local/ca.pem"   # only if this Mac does not trust the server's certificate
+ca_file = "local/caddy-root.pem"   # the gateway's own Caddy root certificate (routine.md, "Once"); before [token]
 [token]
 keychain_service = "partdb-invoice-import"
 keychain_account = "importer"

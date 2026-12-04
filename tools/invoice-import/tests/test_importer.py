@@ -301,6 +301,28 @@ def test_settings_refused(tmp_path, text, code):
     assert exc.value.code == code
 
 
+def test_ca_file_must_exist(tmp_path):
+    path = tmp_path / "s.toml"
+    path.write_text(f'base_url = "{BASE}"\nca_file = "{tmp_path}/none.pem"\n[token]\nenv = "T"\n', encoding="utf-8")
+    with pytest.raises(ParserError) as exc:
+        load_settings(path, environ={"T": "x"})
+    assert exc.value.code == "CONFIG_INVALID" and "ca_file" in str(exc.value)
+
+
+def test_certificate_error_gives_a_hint(monkeypatch):
+    import ssl
+    import urllib.error
+    from partdb_invoice_import import api as api_module
+
+    def refuse(*args, **kwargs):
+        raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed"))
+
+    monkeypatch.setattr(api_module.urllib.request, "urlopen", refuse)
+    with pytest.raises(ApiError) as exc:
+        PartDB(BASE, TOKEN, api_module.urllib_transport()).token_info()
+    assert "set ca_file" in str(exc.value) and TOKEN not in str(exc.value)
+
+
 def test_missing_settings_file(tmp_path):
     with pytest.raises(ParserError) as exc:
         load_settings(tmp_path / "none.toml", environ={})
