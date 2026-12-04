@@ -145,7 +145,19 @@ deploy installs the newer version again.
 2. On a branch, set `partdb_image_tag` and `partdb_image_digest` in `group_vars/all.yml`. The digest of a tag is shown
    on Docker Hub (`jbtronics/part-db1`, tab Tags, the "index digest"), or on the server with
    `podman pull docker.io/jbtronics/part-db1:<tag>` followed by `podman image inspect --format '{{.Digest}}' docker.io/jbtronics/part-db1:<tag>`.
-3. `make -C deploy/podman check`, pull request in the fork, merge, then `make -C deploy/podman deploy`.
+3. **Contract check of the invoice import** (phase I6): before the pull request, on the Mac,
+
+       make -C deploy/podman invoice-import-contract IMAGE=docker.io/jbtronics/part-db1:<new tag>
+
+   What it does: starts a throw-away Part-DB from the **new** image on this Mac only (port 8091, removed at the end,
+   also on failure), creates an `importer` user with an Edit token exactly as the import routine does, and runs the
+   tool's golden-file and unit tests, a CSV import through "Tools -> Import parts" and plan/apply through the API.
+   It needs the tool's virtual environment (`make -C tools/invoice-import venv`) and Podman running (`podman machine
+   start`). Normal output ends with `== CONTRACT OK: <image>`; it takes about a minute after the image is pulled.
+   **Upgrade only if it passes.** If it fails, the test name says what changed (an import column, an API field, a
+   permission); fix the tool on a branch first, or stay on the current version. Without `IMAGE=` it checks the
+   pinned image (useful after changes to the tool).
+4. `make -C deploy/podman check`, pull request in the fork, merge, then `make -C deploy/podman deploy`.
 
 ## If something fails
 

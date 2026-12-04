@@ -117,3 +117,49 @@ def test_4_overlapping_document_adds_stock(capsys, run_cli, pdfs, numbers):
         [f"Invoice {numbers['doc1']}", f"Invoice {numbers['doc2']}"]
     assert all(a.get("private") for a in part["attachments"] if isinstance(a, dict))
     assert len(_part(api, numbers["spn_c"])) == 1
+
+
+# --------------------------------------------------------------------------- stage 1: the CSV route (phase I6)
+
+ADMIN_PASSWORD_FILE = os.environ.get("PARTDB_TEST_ADMIN_PASSWORD_FILE", "")
+
+
+def test_5_csv_from_the_tool_imports_through_the_import_form(numbers, tmp_path):
+    """The contract of stage 1: Part-DB's "Tools -> Import parts" accepts the tool's CSV with the routine's settings."""
+    if not ADMIN_PASSWORD_FILE:
+        pytest.fail("PARTDB_TEST_ADMIN_PASSWORD_FILE is not set: run `make test-partdb` or the contract check")
+    from partdb_web import Web, messages
+
+    doc_no = numbers["doc1"].replace("I-99", "I-98")
+    spn = numbers["spn_a"].replace("10K", "4K7")
+    pdf = tmp_path / "csv.pdf"
+    pdf.write_bytes(rx.make_order_confirmation_pdf(
+        document_no=doc_no, reference="P0000005", date="12.01.2030",
+        rows=[rx.item(spn, "SMD-Widerstand, 0805, 4,7 kOhm", "1", "100", "0,02", "2,00")],
+        warenwert_gross="2,00", warenwert_net="1,68"))
+    out = tmp_path / "import.csv"
+    assert cli.main(["csv", str(pdf), "--location", numbers["location"], "--out", str(out)]) == 0
+
+    web = Web(URL)
+    landed, _, page = web.login("admin", Path(ADMIN_PASSWORD_FILE).read_text(encoding="utf-8").strip())
+    assert "/login" not in landed and not landed.endswith("/user/settings"), messages(page)
+    _, status, page = web.submit("/en/parts/import", "import", {
+        "import[format]": "auto", "import[csv_delimiter]": ";", "import[path_delimiter]": "->",
+        "import[part_needs_review]": "1", "import[create_unknown_datastructures]": "1",
+        "import[abort_on_validation_error]": "1",
+    }, files={"import[file]": ("import.csv", out.read_bytes(), "text/csv")})
+    assert status == 200, messages(page)
+
+    api = _api()
+    parts = api.parts_with_tag(f"doc:{doc_no}")
+    assert len(parts) == 1, f"import did not create the part: {messages(page)}"
+    part = api.get(parts[0]["@id"])
+    assert (part["name"], part["needs_review"]) == ("4,7k Widerstand 0805", True)
+    category = part["category"] if isinstance(part["category"], str) else part["category"]["@id"]
+    assert api.get(category)["full_path"] in ("Passive → Resistors", "Passive->Resistors")
+    (lot,) = part["partLots"]
+    assert lot["amount"] == 100
+    (order,) = part["orderdetails"]
+    assert order["supplierpartnr"] == spn
+    prices = [api.get(p) if isinstance(p, str) else p for p in order["pricedetails"]]
+    assert [round(float(p["price"]), 4) for p in prices] == [0.0168]

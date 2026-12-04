@@ -1,9 +1,11 @@
-# Routine: import supplier documents into Part-DB (CSV route)
+# Routine: import supplier documents into Part-DB
 
 A checklist for each batch of Conrad invoices or Reichelt order confirmations. Commands run from the repository
 root on the Mac; the screens are those of `https://<server-host>/part-db/`. Background and options:
 [`tools/invoice-import/README.md`](../../../tools/invoice-import/README.md).
 
+There are two routes. The **API route** (`plan` and `apply`, the default since phase I6) adds stock to parts you
+already have and attaches the invoice to each part. The **CSV route** (fallback, at the end) creates new parts only.
 Keep real documents and the CSVs made from them in `local/` (never committed), for example `local/invoices/`.
 
 ## Once
@@ -11,10 +13,38 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
 - [ ] The tool is installed: `make -C tools/invoice-import venv` (creates the tool's private Python folder; normal
       output ends with `Successfully installed ...`).
 - [ ] Reichelt provider set up: **Tools -> Info providers**, Reichelt, **Settings**: enabled, and **include VAT
-      off**. The CSV carries net prices; with VAT on, the provider's prices are 19 % higher than the imported ones.
-- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`) and storage locations are
-      created by the import ("Create unknown data structures"), with the names from the tool's mapping (ADR 0007).
-      Keep the supplier names `Conrad` and `Reichelt` exactly: the bulk info-provider import finds them by name.
+      off**. The tool writes net prices; with VAT on, the provider's prices are 19 % higher than the imported ones.
+- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`), storage locations and the
+      attachment type `Invoice` are created by the tool when missing, with the names from its mapping (ADR 0007).
+      Keep the supplier names `Conrad` and `Reichelt` exactly: the import and the info providers find them by name.
+- [ ] **A Part-DB user `importer`** for the API route (its own user, so its token can only do what an editor can,
+      and its changes are visible as its own in the event log):
+  1. As admin: **System -> Users**, create a new user. **Username** `importer`; **Group** `users` (upstream's
+     built-in group with the "Editor" rights: parts, stock, categories, locations, footprints, suppliers,
+     attachment types; no import, no user administration); a long password in **New password** and its
+     confirmation; untick **User needs to change password**. Tab **Permissions**, section **API**: **Access API**
+     and **Manage API tokens** = Allow. Save. (Proven by the contract check: these rights are enough.)
+     If the group `users` was renamed or changed on the server, tell Claude before going on.
+  2. Log out, log in as `importer` (a private browser window is easiest). Menu at the top right: **User settings**,
+     section **API tokens**, **Create new API token**: a name (for example `invoice-import Mac`), access level
+     **Edit**, the expiry date as offered (one year; put a reminder in your calendar). Create. The token is shown
+     **once**: copy it.
+  3. On the Mac, store it in the Keychain without it appearing on screen or in the shell history:
+
+         security add-generic-password -s partdb-invoice-import -a importer -w
+
+     What it does: asks twice for a password; paste the token both times. Normal output: nothing. If the item
+     exists already (a renewed token), add `-U` to replace it.
+  4. Create `local/invoice-import.toml` (never committed) with Part-DB's address as in the browser:
+
+         base_url = "https://<server-host>/part-db/"
+         [token]
+         keychain_service = "partdb-invoice-import"
+         keychain_account = "importer"
+
+  5. Check: `tools/invoice-import/.venv/bin/partdb-invoice-import plan local/invoices/<a document>.pdf` prints a
+     plan and `Dry run: nothing was written.` (macOS may ask once whether `security` may read the item: Allow).
+     `HTTP 401` means the token is wrong or expired; `HTTP 403`, the permissions above are missing.
 
 ## Each batch
 
@@ -23,26 +53,28 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    files; the newest one has the current time (UTC). Note its name: it is your way back (see "Undo"). If it fails,
    stop here and look at `make -C deploy/podman status`.
 
-2. **Make the CSV.**
+2. **Plan (dry run).**
 
    ```sh
-   tools/invoice-import/.venv/bin/partdb-invoice-import csv local/invoices/<file>.pdf \
-       --location "<shelf>-><box>" --out local/import.csv
+   tools/invoice-import/.venv/bin/partdb-invoice-import plan local/invoices/<file>.pdf --location "<shelf>-><box>"
    ```
 
-   What it does: reads the PDF(s) and writes one row per document line. Normal output: a table with one line per
-   document and `N row(s) written to local/import.csv`.
-   - `REFUSED ...`: no CSV was written. The message names the file and the reason (for example a credit note).
-   - `WARNINGS ...`: the CSV is written, but the totals of a document do not add up. Compare with the paper
-     document before importing, or import and correct the parts named in the warning.
-   - `local/import.csv exists`: an earlier CSV is still there; choose another `--out` or add `--force`.
-   - Leave out `--location` if the parts have no place yet; it can be set later ("Change location").
+   What it does: reads the PDF(s), asks Part-DB (read only) which parts exist already, and prints per line what
+   `apply` would do: `NEW part`, `ADD STOCK to lot #n of part #m`, `ADD LOT to part #m`, or `CONFLICT`, with the old
+   and new price, and what would be created. Nothing is written. Check it against the paper document.
+   - `ALREADY APPLIED`: this document is in Part-DB already (also when it came in through the CSV route). Do not
+     apply it again.
+   - `CONFLICT`: several parts have this supplier part number. Merge or correct them in Part-DB first.
+   - `REFUSED ...`: a PDF could not be read (the reason is named); nothing was planned.
+   - `WARNING ...`: the totals of a document do not add up. Compare with the paper document first.
 
-3. **Import.** **Tools -> Import parts**: choose `local/import.csv`, format `auto`, **CSV separator** `;`,
-   **Path delimiter** `->`, tick **Create unknown data structures**, **Mark all imported parts as "Needs review"**
-   and **Abort on invalid data**, then **Import**. Normal result: a list of the imported parts. An error stops the
-   whole file (nothing imported), so fixing it and importing again is safe.
-   **Import every document only once**: a second import creates every part a second time.
+3. **Apply.** The same command with `apply` instead of `plan`. It shows the plan again and asks; type `yes`.
+   Normal output: one line per document line (`created part #..`, `part #.. +N pcs`), `private copy of the PDF
+   attached to N part(s)` and `Done: N part(s) written.` New parts are marked "Needs review".
+   - `STOPPED: Part-DB answered ...`: part of the plan may be written. Run the same `apply` again with `--force`: lines
+     already written show as `DONE before` and are skipped, the rest is applied. Check the stock of the line where it
+     stopped.
+   - Without `--location` the stock has no place; set it later in Part-DB ("Change location").
 
 4. **Find the batch.** Open one imported part and click its tag `doc:<number>`, or go to
    `https://<server-host>/part-db/en/parts/by_tag/doc:<number>`. This list is where the next steps start.
@@ -51,7 +83,7 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    **Name**) to select all, or tick single rows. A bar appears above the table ("N parts selected", a drop-down
    list of actions and **Submit**). The list shows only a few actions at a time: scroll, or click into it and type
    part of the name (for example `bulk`). A greyed-out action means your user lacks that permission.
-   - Forgot "Mark all imported parts as Needs review" in step 3? Select all, action **Set Needs Review Status**.
+   - CSV route: forgot "Mark all imported parts as Needs review"? Select all, action **Set Needs Review Status**.
 
 5. **Enrich.** Two kinds of information, kept apart (ADR 0008): what you **bought** (supplier, article number,
    price paid, amount, location) comes from the invoice and stays as imported; what the part **is** (manufacturer,
@@ -83,9 +115,33 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    **Change category** in the list), footprint, amount, location and price against the document. The notes show the
    document and any parser warning. When a part is right, clear the flag: action **Unset Needs Review Status**.
 
+## Fallback: the CSV route
+
+When the API route cannot be used (no token at hand, Part-DB's API changed after an upgrade). It always creates
+**new** parts: a part bought before becomes a second part, and a document imported twice gives every part twice.
+Needs an admin login (upstream reserves "Import parts" for admins). Instead of steps 2 and 3 above:
+
+1. **Make the CSV.**
+
+   ```sh
+   tools/invoice-import/.venv/bin/partdb-invoice-import csv local/invoices/<file>.pdf \
+       --location "<shelf>-><box>" --out local/import.csv
+   ```
+
+   Normal output: a table with one line per document and `N row(s) written to local/import.csv`. `REFUSED ...`:
+   no CSV was written (the reason is named). `WARNINGS ...`: the CSV is written, but the totals of a document do not
+   add up. `local/import.csv exists`: choose another `--out` or add `--force`.
+
+2. **Import.** **Tools -> Import parts**: choose `local/import.csv`, format `auto`, **CSV separator** `;`,
+   **Path delimiter** `->`, tick **Create unknown data structures**, **Mark all imported parts as "Needs review"**
+   and **Abort on invalid data**, then **Import**. An error stops the whole file (nothing imported).
+   **Import every document only once.** The parts get no copy of the invoice.
+
 ## Undo an import
 
 - **Some or all parts of one batch:** open the batch list (step 4), select the parts, action **Delete**, confirm.
+  For parts that existed before (`ADD STOCK`, `ADD LOT`), do not delete the part: open it and take the document's
+  lot or amount back (the lot's description or comment says `doc:<number>`), remove the tag and the attachment.
   Categories, footprints, suppliers and locations the import created stay (empty); delete them under **Edit** if
   unwanted.
 - **Everything since the backup** (only if many things went wrong): restore the dump from step 1 with the gateway's

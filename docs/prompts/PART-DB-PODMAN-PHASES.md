@@ -213,7 +213,9 @@ Acceptance: every check above met, or explained with evidence.
    sync the fork (`sync-upstream.sh`), read upstream's release notes and `docs/upgrade/`, bump `partdb_image_tag` and
    digest on a branch, PR in the fork, `make -C deploy/podman deploy` (fresh dump, migrate, health check),
    verify, and the rollback path (previous tag + restore the pre-upgrade dump). Note the PostgreSQL rule: `pg_dump`
-   in the image must be the same or newer than the server; check this at every upgrade.
+   in the image must be the same or newer than the server; check this at every upgrade. Include the invoice-import
+   contract check before the version bump (`make -C deploy/podman invoice-import-contract IMAGE=...`, added in the
+   invoice-import phase I6; see `docs/fork/deployment.md`, "Upgrading"): upgrade only when it passes.
 4. If a newer upstream release than the deployed one exists, rehearse one upgrade end to end.
 
 Acceptance: a backup archive exists after the timer ran; the restore drill passes with real output; the upgrade
