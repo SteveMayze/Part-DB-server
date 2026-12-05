@@ -84,6 +84,16 @@ partdb_add_capabilities:
   - SETGID            # Apache and PHP-FPM switch their workers to group www-data (else: no worker starts)
   - SETUID            # ... and to user www-data (else: the container exits)
 
+# ---- Hardening (phase P7, ADR 0010; each proven with the contract check on a copy, then on the server) -----------
+# Read-only container: the image's files cannot be changed at run time. Writable are only the two volumes (uploads,
+# media) and these memory folders (tmpfs; emptied at every restart, their use counts against partdb_memory_limit):
+partdb_read_only: true
+partdb_tmpfs_cache_size: 256m      # /var/www/html/var: Symfony's cache, rebuilt at start (about 130 MB measured)
+partdb_tmpfs_sessions_size: 64m    # /var/lib/php/sessions: logins, about 12 KB each; PHP never prunes them here
+# /run, /tmp and /var/tmp get small memory folders from Podman itself (ReadOnlyTmpfs, on by default).
+# When the health check fails 3 times in a row: kill the container, so systemd restarts it (Restart=on-failure).
+partdb_health_on_failure: kill
+
 # ---- Health check (no login needed; proven in P3 to answer 200 when the app is up) ------------------------------
 partdb_health_url: http://127.0.0.1/en/login
 partdb_health_wait_seconds: 240

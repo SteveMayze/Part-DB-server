@@ -18,7 +18,7 @@ The rules for working in this repository are in [`CLAUDE.md`](../../CLAUDE.md). 
 |---|---|
 | `CLAUDE.md` | Ground rules (privacy, upstream compatibility, branches). |
 | `docs/prompts/` | The phased plan and requests to other repositories. |
-| `docs/fork/` | This guide, [deployment](deployment.md) (with backups), [upgrades](upgrade.md), [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
+| `docs/fork/` | This guide, [deployment](deployment.md) (with backups and hardening), [upgrades](upgrade.md), [upstream sync](upstream-sync.md), [fork changes](FORK_CHANGES.md), [decisions](decisions/). |
 | `deploy/podman/` | `Makefile`, Ansible playbooks, the Quadlet template, helper scripts in `bin/` ([guide](deployment.md)). |
 | `tools/invoice-import/` | Tool that turns supplier PDFs into Part-DB parts (from phase I2 on; see below). |
 | `local/` | **Your real values. Never committed.** Exists only on your Mac. `local/invoices/` holds real supplier PDFs for manual checks. |

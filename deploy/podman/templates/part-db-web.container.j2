@@ -40,6 +40,12 @@ Environment=BASE_CURRENCY={{ partdb_base_currency }}
 Environment=INSTANCE_NAME={{ partdb_instance_name }}
 Environment=CHECK_FOR_UPDATES={{ partdb_check_for_updates }}
 NoNewPrivileges=true
+{% if partdb_read_only %}
+# Read-only image files (P7, ADR 0010). Writable: the volumes above and these memory folders, emptied at each start.
+ReadOnly=true
+Tmpfs=/var/www/html/var:rw,mode=0755,U,size={{ partdb_tmpfs_cache_size }}
+Tmpfs=/var/lib/php/sessions:rw,mode=1733,size={{ partdb_tmpfs_sessions_size }}
+{% endif %}
 DropCapability=ALL
 # Only what the start script and Apache were proven to need (ADR 0005 lists the reason for each).
 AddCapability={{ partdb_add_capabilities | join(' ') }}
@@ -50,6 +56,8 @@ HealthInterval=30s
 HealthTimeout=15s
 HealthRetries=3
 HealthStartPeriod=90s
+# After HealthRetries failures in a row: kill the container; systemd then restarts the service (Restart=on-failure).
+HealthOnFailure={{ partdb_health_on_failure }}
 
 [Service]
 # The mount guard: never start (and so never write into the empty mount point) while {{ u01_mount }} is not mounted.

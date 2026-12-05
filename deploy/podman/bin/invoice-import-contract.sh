@@ -44,7 +44,9 @@ trap cleanup EXIT
 
 echo "== image: $image"
 podman pull -q "$image" >/dev/null
+# Read-only with the same memory folders as the server (P7, ADR 0010): a new version that writes elsewhere fails here.
 podman run -d --name "$name" -p "127.0.0.1:$port:80" -v /var/www/html/var/db \
+  --read-only --tmpfs /var/www/html/var:rw,mode=0755,U,size=256m --tmpfs /var/lib/php/sessions:rw,mode=1733,size=64m \
   -e APP_ENV=docker \
   -e DATABASE_URL='sqlite:///%kernel.project_dir%/var/db/app.db' \
   -e DB_AUTOMIGRATE=true \

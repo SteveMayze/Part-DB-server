@@ -41,6 +41,10 @@ has   "language, time zone, currency" '^Environment=BASE_CURRENCY=[A-Z]{3}$'
 has   "no new privileges" '^NoNewPrivileges=true$'
 has   "all capabilities dropped" '^DropCapability=ALL$'
 has   "memory and pids limits" '^PodmanArgs=--memory=[0-9]+[mg] --pids-limit=[0-9]+$'
+has   "read-only image files (P7)" '^ReadOnly=true$'
+has   "cache in a memory folder owned by the container user" '^Tmpfs=/var/www/html/var:rw,mode=0755,U,size=[0-9]+[mg]$'
+has   "sessions in a memory folder" '^Tmpfs=/var/lib/php/sessions:rw,mode=1733,size=[0-9]+[mg]$'
+has   "unhealthy container is killed (systemd restarts it)" '^HealthOnFailure=kill$'
 has   "health check without quotes" '^HealthCmd=curl [^"'"'"']+$'
 [ -n "$(in_section Unit Wants)" ] && [ -n "$(in_section Unit After)" ] && ok "Wants/After postgres in [Unit]" || bad "Wants/After postgres in [Unit]"
 hasnt "never Requires=" '^Requires='
@@ -90,6 +94,10 @@ for c in $(sed -n 's/^AddCapability=//p' "$unit"); do gen "capability $c added" 
 gen "no published port" "--network gateway --network db"
 grep -qE -- '(-p|--publish) ' <<<"$run" && bad "nothing published" || ok "nothing published"
 gen "health check passed to podman" "--health-cmd"
+gen "read-only passed to podman" "--read-only"
+gen "cache tmpfs passed" "--tmpfs /var/www/html/var:rw,mode=0755,U,size="
+gen "sessions tmpfs passed" "--tmpfs /var/lib/php/sessions:rw,mode=1733,size="
+gen "health-on-failure passed" "--health-on-failure kill"
 # Quadlet silently DROPS an Environment= line it cannot parse (seen with a backslash in TRUSTED_HOSTS, P3).
 for k in $(sed -n 's/^Environment=\([A-Z_]*\)=.*/\1/p' "$unit"); do gen "Environment $k reaches podman" "--env $k="; done
 gen "TRUSTED_HOSTS value intact" "--env TRUSTED_HOSTS=^(localhost|server[.]example[.]internal)\$"

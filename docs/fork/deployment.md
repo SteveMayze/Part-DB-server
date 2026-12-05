@@ -190,6 +190,27 @@ systemctl --user start part-db-web
 This brings back deleted and changed files; files added since the archive stay. Attachments belong to database rows,
 so restore the database dump of the same night first if the database is restored too.
 
+## Hardening (phase P7)
+
+The container's own files are **read-only** ([ADR 0010](decisions/0010-hardening.md)): even a fault in Part-DB cannot
+change the program. What Part-DB must write goes to the two volumes (attachments) or to **memory folders** (tmpfs),
+which are empty after every restart:
+
+| Memory folder | What | Cap |
+|---|---|---|
+| `/var/www/html/var` | Symfony's cache, rebuilt at each start (about 90-130 MB) | 256 MB |
+| `/var/lib/php/sessions` | logins (about 12 KB each; PHP does not delete old ones, a restart does) | 64 MB |
+
+Both count against the memory limit (768 MB). `make status` shows `memory folders` and `sessions`. The first request
+after a restart is slower while the cache is rebuilt.
+
+If the container is unhealthy three checks in a row (90 s), it is killed and systemd starts it again.
+
+Undo: set `partdb_read_only: false` in `group_vars/all.yml` (branch, pull request), then `make deploy`.
+
+Log volume (measured): about 6,500 lines a day in the journal, 42 % of them the health check. The journal's own size
+limits keep it bounded; nothing is configured for it here.
+
 ## Upgrading
 
 See [upgrade.md](upgrade.md): `make -C deploy/podman upgrade TAG=v<new> REHEARSE=1` checks a new release (including

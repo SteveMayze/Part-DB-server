@@ -164,3 +164,14 @@ Rules:
 - 2026-12-05: Files backup (P6): owner chose P6 before more invoice-import extensions. Nightly `tar` of `uploads/` and
   `media/` at 02:45 into `/u01/data/part-db/backups` (14 daily, 12 monthly), restore drill, guided `make upgrade`
   with the digest from Docker Hub, pg_dump and contract checks; `docs/fork/upgrade.md`. See ADR 0009.
+- 2026-12-05: Hardening (P7): read-only container with memory folders for the cache and sessions,
+  `HealthOnFailure=kill`; capabilities and logging unchanged (measured). Close-out:
+  `docs/prompts/CLOSEOUT-2026-12-05.md`. See ADR 0010.
+
+## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
+
+- Deployment plan P0-P7 done. Part-DB **v2.21.3** (digest pinned in `deploy/podman/group_vars/all.yml`) runs rootless
+  and read-only at `https://<server-host>/part-db/` with the shared PostgreSQL 17. Nightly files backup at 02:45,
+  restore drill, guided upgrades (`docs/fork/upgrade.md`).
+- Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
+- Open follow-ups: see the close-out file. Next work is chosen by the owner (I7 options or new requests).
