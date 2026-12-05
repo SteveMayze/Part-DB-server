@@ -31,6 +31,11 @@
         for d in uploads media backups; do
           say "folder $d" "$(if [ -d {{ partdb_data_dir }}/$d ]; then du -sh {{ partdb_data_dir }}/$d | cut -f1; else echo absent; fi)"
         done
+        say "backup timer" "$(systemctl --user is-active {{ partdb_backup_unit_name }}.timer 2>&1) / $(systemctl --user is-enabled {{ partdb_backup_unit_name }}.timer 2>&1)"
+        say "backup next run" "$(systemctl --user show {{ partdb_backup_unit_name }}.timer -P NextElapseUSecRealtime 2>/dev/null || echo '-')"
+        say "backup last result" "$(systemctl --user show {{ partdb_backup_unit_name }}.service -P Result 2>/dev/null) (exit $(systemctl --user show {{ partdb_backup_unit_name }}.service -P ExecMainStatus 2>/dev/null))"
+        echo "--- newest files archives (of $(ls -1 {{ partdb_data_dir }}/backups 2>/dev/null | grep -c '^part-db-files-'))"
+        ls -1 {{ partdb_data_dir }}/backups 2>/dev/null | grep '^part-db-files-' | sort | tail -3 || true
         echo "--- deployed (from {{ partdb_apps_dir }}/DEPLOYED)"
         grep -v '^#' {{ partdb_apps_dir }}/DEPLOYED 2>/dev/null || echo "nothing deployed yet"
         echo "--- newest dumps of {{ db_name }}"

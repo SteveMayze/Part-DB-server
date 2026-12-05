@@ -1,0 +1,18 @@
+# Managed by the Part-DB fork (deploy/podman, `make deploy`). Do not edit by hand: the next deploy overwrites it.
+# A user service of the service user (~/.config/systemd/user/). Started each night by part-db-backup.timer, or now
+# with `make -C deploy/podman backup-now`. Archives uploads/ and media/ (NOT the database: the gateway dumps it).
+[Unit]
+Description=Part-DB files backup (uploads, media) into {{ partdb_data_dir }}/backups
+
+[Service]
+Type=oneshot
+# The mount guard: never write into the empty mount point while {{ u01_mount }} is not mounted.
+ExecStartPre=/usr/bin/mountpoint -q {{ u01_mount }}
+Environment=PARTDB_DATA_DIR={{ partdb_data_dir }}
+Environment=PARTDB_SCRATCH_DIR={{ partdb_apps_dir }}
+Environment=KEEP_DAILY={{ partdb_backup_keep_daily }}
+Environment=KEEP_MONTHLY={{ partdb_backup_keep_monthly }}
+ExecStart={{ partdb_apps_dir }}/bin/part-db-backup.sh backup
+# Low priority: it must not slow Part-DB down.
+Nice=10
+IOSchedulingClass=idle

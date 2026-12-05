@@ -50,6 +50,20 @@ hasnt "never Requires=" '^Requires='
 [ "$(in_section Service Restart)" = "Restart=on-failure" ] && ok "Restart=on-failure" || bad "Restart=on-failure"
 grep -q '%' "$unit" && bad "no % in the unit (systemd would expand it)" || ok "no % in the unit (systemd would expand it)"
 
+echo "checks on the rendered backup units:"
+svc="$here/build/part-db-backup.service"; tmr="$here/build/part-db-backup.timer"
+fhas() { grep -qE "$3" "$2" && ok "$1" || bad "$1"; }
+fhas "backup: oneshot service" "$svc" '^Type=oneshot$'
+fhas "backup: mount guard" "$svc" '^ExecStartPre=/usr/bin/mountpoint -q /u01$'
+fhas "backup: runs the installed script" "$svc" '^ExecStart=/u01/apps/part-db/bin/part-db-backup\.sh backup$'
+fhas "backup: data folder" "$svc" '^Environment=PARTDB_DATA_DIR=/u01/data/part-db$'
+fhas "backup: retention numbers" "$svc" '^Environment=KEEP_DAILY=[0-9]+$'
+fhas "backup: low priority" "$svc" '^IOSchedulingClass=idle$'
+fhas "timer: nightly time" "$tmr" '^OnCalendar=\*-\*-\* [0-9]{2}:[0-9]{2}:00$'
+fhas "timer: catches up after downtime" "$tmr" '^Persistent=true$'
+fhas "timer: enabled through timers.target" "$tmr" '^WantedBy=timers\.target$'
+grep -q '%' "$svc" "$tmr" && bad "no % in the backup units" || ok "no % in the backup units"
+
 if [ ! -r "$here/../../local/inventory.ini" ]; then
   echo "Quadlet dry run: SKIPPED, local/inventory.ini is missing (make local-setup). make check fails without it."
   exit 1
@@ -80,6 +94,12 @@ gen "health check passed to podman" "--health-cmd"
 for k in $(sed -n 's/^Environment=\([A-Z_]*\)=.*/\1/p' "$unit"); do gen "Environment $k reaches podman" "--env $k="; done
 gen "TRUSTED_HOSTS value intact" "--env TRUSTED_HOSTS=^(localhost|server[.]example[.]internal)\$"
 grep -q 'ExecStartPre=/usr/bin/mountpoint -q /u01' "$here/build/part-db-web.service.generated" && ok "mount guard kept" || bad "mount guard kept"
+
+echo "systemd-analyze verify of the backup units on the server (temporary folder, nothing installed):"
+vout=$("$here/bin/remote.sh" verify-units "$svc" "$tmr" 2>&1); vrc=$?
+# Before the first deploy with P6 the script is not installed yet: systemd says so; that alone is no failure.
+vrest=$(grep -v 'part-db-backup.sh' <<<"$vout" | grep -vE '^\s*$')
+if [ -z "$vrest" ]; then ok "systemd accepts the backup units"; else bad "systemd accepts the backup units (rc=$vrc)"; sed 's/^/        /' <<<"$vout"; fi
 
 [ $fail -eq 0 ] && echo "render-test: OK" || echo "render-test: FAILED"
 exit $fail

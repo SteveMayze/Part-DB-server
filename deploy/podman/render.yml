@@ -19,3 +19,10 @@
         src: templates/part-db-web.container.j2
         dest: "{{ build_dir }}/{{ partdb_unit_name }}.container"
         mode: "0644"
+
+    - name: Render the backup service and timer
+      ansible.builtin.template:
+        src: "templates/{{ item }}.j2"
+        dest: "{{ build_dir }}/{{ item }}"
+        mode: "0644"
+      loop: [part-db-backup.service, part-db-backup.timer]

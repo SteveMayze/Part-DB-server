@@ -1,0 +1,13 @@
+# Managed by the Part-DB fork (deploy/podman, `make deploy`). Do not edit by hand: the next deploy overwrites it.
+# Starts part-db-backup.service each night: after the gateway's database dump, before its offsite backup, so the
+# offsite copy carries the same night's files (docs/fork/deployment.md, "Backups").
+[Unit]
+Description=Nightly Part-DB files backup
+
+[Timer]
+OnCalendar={{ partdb_backup_on_calendar }}
+# Missed while the server was off: run once soon after the next start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

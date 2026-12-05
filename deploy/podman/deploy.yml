@@ -6,10 +6,12 @@
 #   refuses when: the git tree is dirty, a placeholder value is still set, /u01 is not mounted, the gateway's networks,
 #   the database, its password secret or PostgreSQL's health are missing;
 #   creates the folders and the two Part-DB secrets only if missing (secrets on the server, through pipes, never shown);
-#   pulls the pinned image; installs the Quadlet unit; (re)starts Part-DB; if database migrations are pending: takes a
+#   pulls the pinned image; installs the Quadlet unit; (re)starts Part-DB; installs the files backup (script, service,
+#   nightly timer, phase P6); if database migrations are pending: takes a
 #   fresh dump with the gateway's dump service, then migrates (output to a private log file: the first migration
 #   prints the initial admin password); waits until the health check passes; records what is deployed.
-# It never deletes anything and never touches files of other apps.
+# It never deletes anything and never touches files of other apps. (The backup service prunes only its own old
+# part-db-files-* archives in the backups folder.)
 
 - name: Checks on the Mac before touching the server
   hosts: localhost
@@ -213,6 +215,48 @@
       delay: 3
       changed_when: false
       when: not ansible_check_mode
+
+    # ---- Files backup: script, service and nightly timer (phase P6) ----------------------------------------------
+    - name: Create the folder for the backup script
+      ansible.builtin.file:
+        path: "{{ partdb_apps_dir }}/bin"
+        state: directory
+        mode: "0750"
+
+    - name: Install the backup script
+      ansible.builtin.copy:
+        src: part-db-backup.sh    # from deploy/podman/files/
+        dest: "{{ partdb_apps_dir }}/bin/part-db-backup.sh"
+        mode: "0750"
+
+    - name: Make sure the folder for user units exists (shared with the gateway's units; its mode is left alone)
+      ansible.builtin.file:
+        path: "{{ ansible_facts.user_dir }}/.config/systemd/user"
+        state: directory
+
+    - name: Install the backup service and timer (replaced files are kept next to them, ending in ~)
+      ansible.builtin.template:
+        src: "templates/{{ item }}.j2"
+        dest: "{{ ansible_facts.user_dir }}/.config/systemd/user/{{ item | replace('part-db-backup', partdb_backup_unit_name) }}"
+        mode: "0644"
+        backup: true
+      loop: [part-db-backup.service, part-db-backup.timer]
+      register: backup_units
+
+    - name: Let systemd re-read the backup units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+      when: backup_units.changed
+
+    - name: Enable and start the nightly backup timer
+      ansible.builtin.systemd_service:
+        name: "{{ partdb_backup_unit_name }}.timer"
+        enabled: true
+        state: started
+        scope: user
+      # A rehearsal installs nothing, so on the very first run there is no timer to look at yet.
+      when: not (ansible_check_mode and backup_units.changed)
 
     # ---- Database migrations: fresh dump first, output kept private ----------------------------------------------
     - name: Are database migrations pending?

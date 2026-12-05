@@ -5,6 +5,9 @@
 #   remote.sh start|stop|restart
 #   remote.sh dryrun FILE     Quadlet generator dry run of a rendered unit (in a temporary folder, removed afterwards)
 #   remote.sh dump-now        run the gateway's dump service now and list the newest Part-DB dumps
+#   remote.sh files-backup    run the files backup (part-db-backup.service) now and show its result
+#   remote.sh restore-drill   restore the newest files archive into a scratch folder and compare (touches nothing live)
+#   remote.sh verify-units F… systemd-analyze verify of rendered user units (in a temporary folder, removed afterwards)
 set -euo pipefail
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 inv="$root/local/inventory.ini"
@@ -45,6 +48,22 @@ case "${1:-}" in
   dump-now)
     ssh "$target" "$env systemctl --user start pg-dump.service && ls -1t /u01/data/backups/postgres/partdb 2>/dev/null | head -3"
     ;;
+  files-backup)
+    ssh "$target" "$env systemctl --user start part-db-backup.service; rc=\$?; \
+      journalctl --user -u part-db-backup.service -n 12 --no-pager -o cat | grep -E '^(backup|FAILED)'; exit \$rc"
+    ;;
+  restore-drill)
+    ssh "$target" "$env mountpoint -q /u01 && PARTDB_DATA_DIR=/u01/data/part-db PARTDB_SCRATCH_DIR=/u01/apps/part-db \
+      nice -n 10 /u01/apps/part-db/bin/part-db-backup.sh drill"
+    ;;
+  verify-units)
+    shift; [ $# -gt 0 ] || { echo "give the rendered unit files"; exit 1; }
+    d=$(ssh "$target" mktemp -d)
+    trap 'ssh "$target" rm -rf "$d"' EXIT
+    scp -q "$@" "$target:$d/"
+    names=""; for f in "$@"; do names="$names $d/$(basename "$f")"; done
+    ssh "$target" "$env systemd-analyze --user verify $names"
+    ;;
   *)
-    sed -n '2,8p' "$0"; exit 1 ;;
+    sed -n '2,11p' "$0"; exit 1 ;;
 esac

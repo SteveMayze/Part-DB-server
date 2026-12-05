@@ -29,6 +29,8 @@ Why it is built this way: [ADR 0005](decisions/0005-deployment-design.md).
 | `group_vars/all.yml` | All settings with their defaults: image version, address, language, limits. No real names. |
 | `vars.example.yml`, `inventory.example.ini` | Examples with fake values. The real ones are in `local/` (never tracked). |
 | `templates/part-db-web.container.j2` | The Quadlet unit, as a template filled in from the settings. |
+| `templates/part-db-backup.{service,timer}.j2` | The nightly files backup (phase P6, see "Backups"). |
+| `files/part-db-backup.sh` | The backup and restore-drill script, installed on the server by `deploy`. |
 | `deploy.yml` | The deployment (details below). |
 | `status.yml` | A read-only overview. |
 | `rollback.yml` | Back to the previous version. |
@@ -36,6 +38,8 @@ Why it is built this way: [ADR 0005](decisions/0005-deployment-design.md).
 | `bin/render-test.sh` | Tests the filled-in unit file and asks the server's Quadlet to translate it (dry run). |
 | `bin/remote.sh` | Small server commands: logs, console, start/stop, dry run, dump now. |
 | `bin/local-setup.sh` | Writes `local/inventory.ini` and `local/vars.yml` from `local/tokens.env`. |
+| `bin/backup-test.sh` | Tests the backup script on the Mac in temporary folders (part of `check`). |
+| `bin/upgrade.sh` | Part 1 of an upgrade: checks a new release and prepares the version change ([upgrade.md](upgrade.md)). |
 
 ## One-time setup on the Mac
 
@@ -83,6 +87,8 @@ Then `make -C deploy/podman deploy`. In order:
 5. **Unit**: installs `~/.config/containers/systemd/part-db-web.container` (the previous file is kept next to it,
    with `~` at the end) and lets systemd re-read it.
 6. **Start**: starts or restarts Part-DB, but only if something changed or it was not running.
+   **Backup units**: installs the backup script to `/u01/apps/part-db/bin/` and the service and timer
+   `part-db-backup` to `~/.config/systemd/user/`, and enables the timer (see "Backups").
 7. **Migrations**: if the database needs any, it first runs the gateway's dump service (`pg-dump.service`), which
    writes a fresh `partdb-<time>.dump` under `/u01/data/backups/postgres/partdb/`, then migrates. The migration output
    goes into a private file `/u01/apps/part-db/migrate-<time>.log` (readable only by `<service-user>`), never to
@@ -109,7 +115,8 @@ two-factor login (user settings).
 | `make -C deploy/podman logs` | The last 100 log lines (`N=500` for more). Lines that mention a password are hidden. |
 | `make -C deploy/podman console CMD="partdb:users:list"` | Runs one Part-DB console command inside the container. |
 | `make -C deploy/podman restart` | Restarts Part-DB (also `start`, `stop`). |
-| `make -C deploy/podman backup-now` | Database dump now. Attachment backups arrive in phase P6. |
+| `make -C deploy/podman backup-now` | Back up now: a database dump, then a files archive. Both names are shown. |
+| `make -C deploy/podman restore-drill` | Restores the newest files archive into a scratch folder and compares it with the live files. Ends with `DRILL_OK`. |
 | `make -C deploy/podman rollback` | Back to the previous version (asks you to type `ROLLBACK`). |
 
 Directly on the server (as `<service-user>`): `systemctl --user status part-db-web` shows the service,
@@ -120,8 +127,9 @@ Directly on the server (as `<service-user>`): `systemctl --user status part-db-w
 | What | Where | Backed up by |
 |---|---|---|
 | Parts, users, everything in the database | the `partdb` database in the shared PostgreSQL | the gateway's nightly dump (02:15) and offsite copy |
-| Uploaded attachments | `/u01/data/part-db/uploads` | from phase P6 (archive into `backups/`, then offsite) |
-| Generated images (thumbnails) | `/u01/data/part-db/media` | from phase P6 |
+| Private attachments (the invoice PDFs) | `/u01/data/part-db/uploads` | nightly archive in `backups/` (02:45), then the gateway's offsite copy |
+| Public attachments, thumbnails | `/u01/data/part-db/media` | the same archive |
+| Files archives | `/u01/data/part-db/backups` | the gateway's offsite backup (from 11:00) |
 | Deploy records, migration logs | `/u01/apps/part-db` | not needed |
 | The two Part-DB secrets | Podman's secret store of `<service-user>` | can be recreated by the next deploy |
 
@@ -139,25 +147,53 @@ All of these files belong to `<service-user>` on the server. Inside the containe
 Afterwards put the old tag and digest back into `group_vars/all.yml` (branch and pull request). Otherwise the next
 deploy installs the newer version again.
 
-## Upgrading (until phase P6 adds `docs/fork/upgrade.md`)
+## Backups
 
-1. Sync the fork (`make -C deploy/podman sync`) and read upstream's release notes.
-2. On a branch, set `partdb_image_tag` and `partdb_image_digest` in `group_vars/all.yml`. The digest of a tag is shown
-   on Docker Hub (`jbtronics/part-db1`, tab Tags, the "index digest"), or on the server with
-   `podman pull docker.io/jbtronics/part-db1:<tag>` followed by `podman image inspect --format '{{.Digest}}' docker.io/jbtronics/part-db1:<tag>`.
-3. **Contract check of the invoice import** (phase I6): before the pull request, on the Mac,
+| What | How | When |
+|---|---|---|
+| The database | the gateway's `pg-dump` writes `partdb-<time>.dump` to `/u01/data/backups/postgres/partdb/` | 02:15 each night, and before every migration |
+| Attachments and thumbnails | `part-db-backup.service` writes `part-db-files-<UTC time>.tar.gz` to `/u01/data/part-db/backups/` | 02:45 each night (`part-db-backup.timer`) |
+| Both, offsite | the gateway's `restic-backup` copies both folders to `<backup-target>` | from 11:00, three times a day |
 
-       make -C deploy/podman invoice-import-contract IMAGE=docker.io/jbtronics/part-db1:<new tag>
+The files archive holds `uploads/`, `media/` and `MANIFEST.sha256`, the checksum of every file at backup time. It
+does not hold Part-DB's settings: those are the environment lines of the unit (rebuilt by `make deploy` from this
+repository) and the two Podman secrets (recreated by the next deploy). Upstream's own `partdb:backup` command was not
+used: it runs inside the container, which cannot write to the backups folder, and its "config" part would only copy
+the image's unchanged default files ([ADR 0009](decisions/0009-files-backup-and-upgrades.md)).
 
-   What it does: starts a throw-away Part-DB from the **new** image on this Mac only (port 8091, removed at the end,
-   also on failure), creates an `importer` user with an Edit token exactly as the import routine does, and runs the
-   tool's golden-file and unit tests, a CSV import through "Tools -> Import parts" and plan/apply through the API.
-   It needs the tool's virtual environment (`make -C tools/invoice-import venv`) and Podman running (`podman machine
-   start`). Normal output ends with `== CONTRACT OK: <image>`; it takes about a minute after the image is pulled.
-   **Upgrade only if it passes.** If it fails, the test name says what changed (an import column, an API field, a
-   permission); fix the tool on a branch first, or stay on the current version. Without `IMAGE=` it checks the
-   pinned image (useful after changes to the tool).
-4. `make -C deploy/podman check`, pull request in the fork, merge, then `make -C deploy/podman deploy`.
+Retention: the newest 14 archives, plus the first archive of each of the newest 12 months. Only `part-db-files-*`
+archives are ever removed; anything else in the folder stays. A missed night (server off) runs soon after the next
+start. If `/u01` is not mounted the backup does not run (and writes nothing).
+
+Check it:
+
+```sh
+make -C deploy/podman status          # "backup timer active / enabled", next run, last result, newest archives
+make -C deploy/podman restore-drill   # unpack the newest archive into a scratch folder and compare
+```
+
+Normal drill output: `integrity OK: N files restored, all checksums match the manifest`, a line comparing with the
+live folders, and `DRILL_OK part-db-files-<time>.tar.gz`. Files changed or added after the archive are reported and
+expected. The drill fails if a restored file is damaged, or if a live file older than the archive is missing from it.
+It unpacks into `/u01/apps/part-db/restore-drill.<random>` and removes that folder again; it never touches the
+live folders.
+
+Restoring for real (only after asking yourself what would be overwritten): stop Part-DB, unpack the archive over the
+data folder, start it again. On the server as `<service-user>`:
+
+```sh
+systemctl --user stop part-db-web
+tar -xzf /u01/data/part-db/backups/part-db-files-<time>.tar.gz -C /u01/data/part-db uploads media
+systemctl --user start part-db-web
+```
+
+This brings back deleted and changed files; files added since the archive stay. Attachments belong to database rows,
+so restore the database dump of the same night first if the database is restored too.
+
+## Upgrading
+
+See [upgrade.md](upgrade.md): `make -C deploy/podman upgrade TAG=v<new> REHEARSE=1` checks a new release (including
+the invoice-import contract check), then the same without `REHEARSE` prepares the version change on a branch.
 
 ## If something fails
 
