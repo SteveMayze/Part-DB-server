@@ -25,6 +25,8 @@
           say "container" "$(podman ps -a --filter name='^{{ partdb_container_name }}$' --format '{{ '{{' }}.Status{{ '}}' }}')"
           say "image" "$(podman ps -a --filter name='^{{ partdb_container_name }}$' --format '{{ '{{' }}.Image{{ '}}' }}')"
           say "memory" "$(podman stats --no-stream --format '{{ '{{' }}.MemUsage{{ '}}' }}' {{ partdb_container_name }} 2>&1)"
+          say "memory folders" "$(podman exec {{ partdb_container_name }} df -h /var/www/html/var /var/lib/php/sessions 2>/dev/null | awk 'NR>1 && $1=="tmpfs" {printf "%s %s of %s  ", $6, $3, $2}' || true)"
+          say "sessions" "$(podman exec {{ partdb_container_name }} sh -c 'ls /var/lib/php/sessions | wc -l' 2>/dev/null || echo '-')"
         else
           say "container" "none"
         fi
