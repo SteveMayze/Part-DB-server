@@ -161,3 +161,6 @@ Rules:
   imported; part data may come from any provider (Reichelt by article number, then DigiKey by MPN). Extra supplier
   entries from DigiKey are kept for now. Mapping gets `description_keywords` (jumper wires -> Breadboard).
   See ADR 0008.
+- 2026-12-05: Files backup (P6): owner chose P6 before more invoice-import extensions. Nightly `tar` of `uploads/` and
+  `media/` at 02:45 into `/u01/data/part-db/backups` (14 daily, 12 monthly), restore drill, guided `make upgrade`
+  with the digest from Docker Hub, pg_dump and contract checks; `docs/fork/upgrade.md`. See ADR 0009.

@@ -46,7 +46,7 @@ Normal output: `4 passed`.
 
 Before an upgrade of Part-DB, `make -C deploy/podman invoice-import-contract IMAGE=...` runs all of this against
 a throw-away Part-DB from the new image, including a CSV import through the web form and an `importer` user with
-only the routine's rights (`docs/fork/deployment.md`, "Upgrading"). `make test-partdb` also needs
+only the routine's rights (`docs/fork/upgrade.md`). `make test-partdb` also needs
 `local/spike/admin-password` for its CSV test.
 
 `make -C tools/invoice-import check` runs `gitleaks` over this folder and the fork's token check.

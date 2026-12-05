@@ -14,7 +14,7 @@ ANSIBLE := $(ANSIBLE_ENV) $(VENV)/bin/ansible-playbook -i $(LOCAL)/inventory.ini
 ANSIBLE_LOCAL := $(ANSIBLE_ENV) $(VENV)/bin/ansible-playbook -i $(CURDIR)/inventory.example.ini -e @$(or $(VARS),$(CURDIR)/vars.example.yml)
 PLAYBOOKS := deploy status rollback render
 
-.PHONY: help hooks ansible-setup local-setup token-scan secret-scan lint syntax render render-test check \
+.PHONY: help hooks ansible-setup local-setup token-scan secret-scan lint syntax render render-test backup-test check \
         deploy deploy-check status logs console start stop restart backup-now restore-drill rollback upgrade \
         sync sync-check invoice-import-contract
 
@@ -63,7 +63,10 @@ render: ## render the unit with the example values into deploy/podman/build/ (VA
 render-test: ## render, check the rendered file, Quadlet generator dry run on the server (read only)
 	@$(BIN)/render-test.sh
 
-check: token-scan secret-scan lint syntax render-test ## everything above; must pass before a commit
+backup-test: ## test the files backup script on this Mac (temporary folders only)
+	@$(BIN)/backup-test.sh
+
+check: token-scan secret-scan lint syntax backup-test render-test ## everything above; must pass before a commit
 	@echo "check: ALL PASSED"
 
 # ---- server (as the service user; no sudo) ----------------------------------------------------------------------
@@ -89,11 +92,12 @@ stop: ## stop Part-DB
 restart: ## restart Part-DB
 	@$(BIN)/remote.sh restart
 
-backup-now: ## database dump now (the gateway's dump service); attachments follow in phase P6
+backup-now: ## back up now: database dump (the gateway's dump service), then the files archive
 	@$(BIN)/remote.sh dump-now
+	@$(BIN)/remote.sh files-backup
 
-restore-drill: ## (phase P6) restore the newest attachment backup into a scratch folder and compare
-	@echo "restore-drill arrives in phase P6 (docs/prompts/PART-DB-PODMAN-PHASES.md)."; exit 1
+restore-drill: ## restore the newest files archive into a scratch folder and compare with the live files
+	@$(BIN)/remote.sh restore-drill
 
 rollback: ## go back to the previous image (asks you to type ROLLBACK)
 	@printf 'This goes back to the previously deployed Part-DB image. Type ROLLBACK to continue: '; read a; test "$$a" = ROLLBACK
@@ -102,8 +106,8 @@ rollback: ## go back to the previous image (asks you to type ROLLBACK)
 invoice-import-contract: ## before an upgrade: invoice import vs. IMAGE=repo:tag on this Mac (default: pinned)
 	@$(BIN)/invoice-import-contract.sh "$(IMAGE)"
 
-upgrade: ## (phase P6) guided upgrade; until then follow docs/fork/deployment.md, "Upgrading"
-	@echo "The upgrade target arrives in phase P6. Until then: docs/fork/deployment.md, section Upgrading."; exit 1
+upgrade: ## guided upgrade, part 1 on this Mac: make upgrade TAG=v2.22.0 (REHEARSE=1: checks only); docs/fork/upgrade.md
+	@$(BIN)/upgrade.sh "$(TAG)" $(if $(REHEARSE),--rehearse)
 
 # ---- upstream sync (P0) --------------------------------------------------------------------------------------
 sync: ## sync the fork with upstream (fast-forward master, merge into deploy, push to origin)

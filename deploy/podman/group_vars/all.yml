@@ -61,6 +61,14 @@ db_server_version: "17"
 db_dump_unit: pg-dump.service
 db_dump_dir: /u01/data/backups/postgres
 
+# ---- Files backup (phase P6; docs/fork/deployment.md, "Backups") ------------------------------------------------
+# part-db-backup.timer archives uploads/ and media/ into {{ partdb_data_dir }}/backups each night. It must run AFTER
+# the gateway's database dump and BEFORE the gateway's offsite backup (checked on the server in P6).
+partdb_backup_on_calendar: "*-*-* 02:45:00"
+partdb_backup_keep_daily: 14     # the newest 14 archives
+partdb_backup_keep_monthly: 12   # plus the first archive of each of the newest 12 months
+partdb_backup_unit_name: part-db-backup
+
 # ---- Limits -----------------------------------------------------------------------------------------------------
 # Start value from the P1 memory budget; measured again in P5 (docs/fork/inventory-2026-11-30.md, section 6).
 partdb_memory_limit: 768m        # about 60 MB in use at idle (P3 test)
