@@ -229,11 +229,10 @@
         dest: "{{ partdb_apps_dir }}/bin/part-db-backup.sh"
         mode: "0750"
 
-    - name: Create the folder for user units
+    - name: Make sure the folder for user units exists (shared with the gateway's units; its mode is left alone)
       ansible.builtin.file:
         path: "{{ ansible_facts.user_dir }}/.config/systemd/user"
         state: directory
-        mode: "0755"
 
     - name: Install the backup service and timer (replaced files are kept next to them, ending in ~)
       ansible.builtin.template:
