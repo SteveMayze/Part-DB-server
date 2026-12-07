@@ -267,3 +267,14 @@ def test_price_has_no_thousands_separator():
     row = Row(supplier="Conrad", spn="1", name="n", description="", category="Unsorted", footprint="", mpn="",
               amount=1, price=Decimal("1234.5"), location="", tags=[], notes=[])
     assert re.search(r";1234\.5000;", write_csv([row]))
+
+
+def test_parser_notes_are_printed_but_not_written_into_the_parts(tmp_path, capsys):
+    # 4 lines: a merchandise total 0,02 below the line sum is rounding, reported as a note (PI2).
+    pdf = _write(tmp_path, "rounded", reichelt_doc(warenwert_gross="6,68", warenwert_net="5,61"))
+    out = tmp_path / "out.csv"
+    assert _run(["csv", pdf, "--out", out]) == 0
+    err = capsys.readouterr().err
+    assert "WARNINGS" not in err
+    assert "NOTES (1), for information only:" in err and "Rundung" in err
+    assert all("Parser warnings: none" in r["notes"] and "Rundung" not in r["notes"] for r in _read(out))

@@ -59,7 +59,9 @@ def pdfs(numbers, tmp_path_factory):
         document_no=numbers["doc2"], reference="P0000002", date="11.01.2030",
         rows=[rx.item(numbers["spn_a"], "SMD-Widerstand, 0805, 10 kOhm", "1", "200", "0,03", "6,00"),
               rx.item(numbers["spn_c"], "Diode 1N4148", "1", "10", "0,05", "0,50")],
-        warenwert_gross="6,50", warenwert_net="5,46")
+        warenwert_gross="6,50", warenwert_net="5,46",
+        # PI2: the overlapping document is one of the forms found on the real samples
+        language="en", joined_heading=True, net_split=True, supplier_line="reichelt elektronik GmbH")
     paths = {"first": folder / "first.pdf", "second": folder / "second.pdf"}
     paths["first"].write_bytes(first)
     paths["second"].write_bytes(second)
@@ -104,6 +106,7 @@ def test_3_apply_again_is_refused(capsys, run_cli, pdfs, numbers):
 def test_4_overlapping_document_adds_stock(capsys, run_cli, pdfs, numbers):
     code, out = run_cli(capsys, "plan", pdfs["second"])
     assert code == 0 and "ADD STOCK to lot" in out and "0.0168 -> 0.0252" in out
+    assert "NOTE: Reichelt-Beleg in Sprache 'en' gelesen." in out
     code, out = run_cli(capsys, "apply", pdfs["second"], "--yes")
     assert code == 0, out
     api = _api()

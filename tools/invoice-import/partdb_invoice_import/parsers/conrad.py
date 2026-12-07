@@ -127,6 +127,30 @@ def _document_title(pages: list[dict[str, Any]]) -> str:
     return ""
 
 
+# Titles of other documents Conrad puts into the same PDF as an invoice (a "bundle"): a delivery note on page 1, a
+# customer-card page, then the invoice.
+_BUNDLE_FIRST_TITLES = ("lieferschein",)
+_BUNDLE_OTHER_TITLES = ("lieferschein", "kundenkarte", "conrad kundenkarte")
+
+
+def _invoice_pages_of_bundle(pages: list[dict[str, Any]], first_title: str) -> tuple[int, int] | None:
+    """(first, last) index of the invoice pages in a bundle that starts with a delivery note, or None.
+
+    The invoice starts at the first later page titled "Rechnung" and runs until the next page that starts another
+    known document; pages in between without a title of their own are its continuation pages.
+    """
+    if first_title.casefold() not in _BUNDLE_FIRST_TITLES:
+        return None
+    titles = [_document_title([page]).casefold() for page in pages]
+    starts = [index for index, title in enumerate(titles) if index > 0 and title == "rechnung"]
+    if len(starts) != 1:
+        return None  # no invoice, or more than one: refuse rather than guess
+    first = last = starts[0]
+    while last + 1 < len(pages) and titles[last + 1] not in _BUNDLE_OTHER_TITLES and titles[last + 1] != "rechnung":
+        last += 1
+    return first, last
+
+
 # --------------------------------------------------------------------------- layout A (text based)
 
 
@@ -660,9 +684,19 @@ class ConradInvoiceParser:
             raise ParserError("PDF_NO_TEXT", "Der Belegtext ist leer.")
 
         title = _document_title(pages)
+        notes: list[str] = []
         if title.casefold() != "rechnung":
-            raise ParserError("CONRAD_UNSUPPORTED_DOCUMENT_TYPE", f"Nicht unterstützter Belegtyp bei Conrad: {title or 'Titel nicht erkannt'} (erwartet: Rechnung).")
+            invoice_pages = _invoice_pages_of_bundle(pages, title)
+            if not invoice_pages:
+                raise ParserError("CONRAD_UNSUPPORTED_DOCUMENT_TYPE", f"Nicht unterstützter Belegtyp bei Conrad: {title or 'Titel nicht erkannt'} (erwartet: Rechnung).")
+            first, last = invoice_pages
+            notes.append(f"Sammel-PDF ({title}, ...): gelesen wurde nur die Rechnung auf Seite {first + 1}"
+                         f"{'' if first == last else f' bis {last + 1}'} von {len(pages)}.")
+            pages = pages[first:last + 1]
+            text = normalise_unicode_text("\n".join(page["text"] for page in pages))
 
         layout = detect_layout(text)
         raw = layout.reader(_Context(pages=pages, text=text))
-        return _finish(raw, layout=layout.name, filename=filename, supplier=self.supplier)
+        result = _finish(raw, layout=layout.name, filename=filename, supplier=self.supplier)
+        result["notes"] = notes + result["notes"]
+        return result

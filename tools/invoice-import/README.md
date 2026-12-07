@@ -10,8 +10,12 @@ you already have. Using stage 2 on the server is phase I6.
 
 | Supplier | Document | Parser |
 |---|---|---|
-| Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions) | `partdb_invoice_import/parsers/conrad.py` |
-| Reichelt | order confirmation ("Eingangsbestätigung der Bestellung", number `I-...`) | `partdb_invoice_import/parsers/reichelt.py` |
+| Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions); also a PDF that starts with a delivery note and holds the invoice on a later page (only the invoice is read) | `partdb_invoice_import/parsers/conrad.py` |
+| Reichelt | order confirmation, German ("Eingangsbestätigung der Bestellung") or English ("Confirmation of receipt of the order"), number `I-...`; Reichelt sends no PDF invoice | `partdb_invoice_import/parsers/reichelt.py` |
+
+Supported on Reichelt confirmations since PI2 (ADR 0013): column headings printed without gaps, the company name since
+2024, the reduced VAT rates 16 % / 5 % for documents dated July to December 2020, and a difference of up to 1 cent per
+line between the line totals and the merchandise total (rounding, reported as a note).
 
 ## Set up and test
 
@@ -41,6 +45,10 @@ Put each supplier's documents in a folder named after the supplier (`Conrad`, `R
 The folder name is the expected supplier: a file detected as another supplier fails. A folder whose supplier has no
 parser yet, and order exports (`.csv`, `.xlsx`) without a reader, are reported as skipped. Its output names files only
 by folder and number ("Mouser file 2") and replaces every digit of a message with `#`, so it can be quoted in a report.
+
+Documents in a supplier folder that are not meant for import (tracking pages, e-mails, order confirmations of orders
+whose invoice is there too) go into `<Supplier>/not-for-import/`. The test expects them to be **refused**: a refusal
+passes, a document that is read anyway fails (ADR 0013).
 
 `make -C tools/invoice-import test-partdb` runs the stage-2 integration test against the throw-away Part-DB on this
 Mac (`local/spike/up.sh`, then `python3 -I local/spike/setup.py` for an API token). It refuses any other address.
@@ -82,6 +90,10 @@ instead of an invoice, a scanned PDF without text, the wrong `--supplier`.
 **Warnings** (for example `Prüfung a fehlgeschlagen`: the line totals do not add up to the document total) do not
 stop the CSV. They are printed under `WARNINGS` and written into the notes of every part from that document, so
 check those parts after the import.
+
+**Notes** are for information only and need no action (for example a rounding difference of a cent, the 2020 VAT
+rate, an English document, or that only the invoice page of a bundle was read). They are printed under `NOTES` (and as
+`NOTE:` in `plan`), but not written into the parts.
 
 ### What the CSV contains
 

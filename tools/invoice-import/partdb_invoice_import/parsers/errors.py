@@ -52,15 +52,15 @@ CODES: dict[str, str] = {
     "CONRAD_CHECK_E": "A tax class is missing in the legend; the net price could not be derived.",
     # Reichelt errors
     "REICHELT_NOT_REICHELT": "The document is not from Reichelt.",
-    "REICHELT_UNSUPPORTED_DOCUMENT_TYPE": "Reichelt document is not an order confirmation.",
+    "REICHELT_UNSUPPORTED_DOCUMENT_TYPE": "Reichelt document is not an order confirmation (German or English).",
     "REICHELT_NO_DOCUMENT_NUMBER": "Reichelt document number (I-...) not found.",
     "REICHELT_NO_DOCUMENT_DATE": "Reichelt document date not found.",
     "REICHELT_NO_LINES": "No lines could be read from the Reichelt document.",
     "REICHELT_NO_TOTALS": "The \"Warenwert\" totals of the Reichelt document were not found.",
-    "REICHELT_UNSUPPORTED_VAT": "The derived VAT factor is neither 19% nor 7%.",
+    "REICHELT_UNSUPPORTED_VAT": "The derived VAT factor is neither 19% nor 7% (16% or 5% only for documents dated July to December 2020).",
     "REICHELT_FOREIGN_CURRENCY": "A price is not in EUR.",
     # Reichelt warnings (self checks)
-    "REICHELT_CHECK_A": "Line totals do not add up to the gross \"Warenwert\".",
+    "REICHELT_CHECK_A": "Line totals do not add up to the gross \"Warenwert\" (more than 1 cent per line apart).",
     "REICHELT_CHECK_B": "Line total / quantity does not match the printed unit price.",
     "REICHELT_CHECK_C": "The derived net total differs from the net \"Warenwert\".",
 }

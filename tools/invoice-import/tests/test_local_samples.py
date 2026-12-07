@@ -9,6 +9,10 @@ The folder name is the **expected supplier**: a file in `Conrad/` that is detect
 whose supplier has no parser yet is reported as "no parser" (skipped, not failed). PDFs directly in the top folder are
 still checked, without an expected supplier.
 
+Documents that are not meant for import (tracking pages, e-mails, order confirmations where the invoice exists) go into
+`<Supplier>/not-for-import/` (ADR 0013). The test expects the parser to **refuse** them: a refusal passes, a document
+that is read anyway fails.
+
 The test reports only `<Supplier> file N`, the detected parser, the layout and counts, never a file name, document
 number or line content, so its output is safe to quote.
 """
@@ -27,6 +31,7 @@ from partdb_invoice_import.parsers import PARSER_REGISTRY, detect_parser_from_te
 
 # File types a supplier folder may hold. Only PDFs have parsers so far; order-history exports (PI1, decision 5) are
 # listed so they show up as "no reader yet" instead of being ignored.
+NOT_FOR_IMPORT = "not-for-import"
 PDF_SUFFIXES = {".pdf"}
 EXPORT_SUFFIXES = {".csv", ".xlsx", ".xls"}
 
@@ -71,9 +76,13 @@ SAMPLES = Path(os.environ["INVOICE_SAMPLES_DIR"]) if os.environ.get("INVOICE_SAM
 FILES = collect_samples(SAMPLES)
 
 
+def _not_for_import(path: Path) -> bool:
+    return NOT_FOR_IMPORT in path.parts
+
+
 def _id(item: tuple[str, int, Path]) -> str:
-    label, number, _ = item
-    return f"{label or 'top'} file {number}"
+    label, number, path = item
+    return f"{label or 'top'} file {number}" + (" (not for import)" if _not_for_import(path) else "")
 
 
 @pytest.mark.samples
@@ -81,7 +90,7 @@ def _id(item: tuple[str, int, Path]) -> str:
 @pytest.mark.parametrize("sample", FILES or [("", 0, Path())], ids=_id if FILES else None)
 def test_real_document(sample):
     label, number, path = sample
-    name = f"{label or 'top'} file {number}"
+    name = _id(sample)
     expected = _registered_supplier_for(label) if label else None
     if label and expected is None:
         pytest.skip(f"{name}: no parser for {label} yet")
@@ -91,6 +100,14 @@ def test_real_document(sample):
     raw = path.read_bytes()
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         text = "\n".join((page.extract_text() or "") for page in pdf.pages)
+    if _not_for_import(path):
+        try:
+            parser = detect_parser_from_text(text)
+            parser.parse_pdf(raw, filename=f"file{number}.pdf")
+        except ValueError as exc:
+            print(f"{name}: refused as expected ({getattr(exc, 'code', type(exc).__name__)})")
+            return
+        pytest.fail(f"{name}: read as a {parser.supplier} document, but it is marked not for import", pytrace=False)
     if not text.strip():
         pytest.fail(f"{name}: no text layer (scanned image?)", pytrace=False)
     try:

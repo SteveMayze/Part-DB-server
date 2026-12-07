@@ -97,7 +97,7 @@ def test_round_trip_umlauts_in_parsed_text(parser):
 # --------------------------------------------------------------------------- new: whole PDF
 
 
-def _order_pdf(**override):
+def _order_pdf(date="08.01.2030", options=None, **override):
     values = {
         "rows": [
             rx.item("TST 0805 1 10K", "SMD-Widerstand, 0805, 10 kOhm", "1", "100", "0,02", "2,00"),
@@ -108,7 +108,8 @@ def _order_pdf(**override):
         "gross": "5,70", "net": "4,79",
     }
     values.update(override)
-    return rx.make_order_confirmation_pdf("I-000002", "P0000002", "08.01.2030", values["rows"], values["gross"], values["net"])
+    return rx.make_order_confirmation_pdf("I-000002", "P0000002", date, values["rows"], values["gross"], values["net"],
+                                          **(options or {}))
 
 
 def test_synthetic_pdf_end_to_end(parser):
@@ -127,5 +128,76 @@ def test_synthetic_pdf_end_to_end(parser):
 
 
 def test_synthetic_pdf_wrong_warenwert_is_check_a(parser):
-    parsed = parser.parse_pdf(_order_pdf(gross="5,71", net="4,80"), filename="order.pdf")
+    parsed = parser.parse_pdf(_order_pdf(gross="5,90", net="4,96"), filename="order.pdf")
     assert any("Prüfung a" in w for w in parsed["warnings"])
+
+
+# --------------------------------------------------------------------------- PI2: cases found on the real samples
+
+EXPECTED_LINES = [("TST 0805 1 10K", 100), ("TST LED 3MM RT", 20), ("TST KERKO 100N", 50)]
+
+
+def _lines(parsed):
+    return [(l["supplier_part_no"], l["quantity"]) for l in parsed["lines"]]
+
+
+def test_heading_labels_that_touch_are_still_found(parser):
+    # "WHGMenge", "WHGMengeEinzelpreisGesamtpreis": pdfplumber returns one word, no gap to split on.
+    parsed = parser.parse_pdf(_order_pdf(options={"joined_heading": True}), filename="order.pdf")
+    assert _lines(parsed) == EXPECTED_LINES
+    assert parsed["warnings"] == []
+    assert parsed["lines"][1]["description"] == "LED, 3 mm, bedrahtet, rot Fortsetzung der Bezeichnung"
+
+
+def test_company_name_since_2024_and_letterhead_above_the_price_column(parser):
+    pdf = _order_pdf(options={"supplier_line": "reichelt elektronik GmbH", "letterhead_over_prices": True})
+    parsed = parser.parse_pdf(pdf, filename="order.pdf")
+    assert _lines(parsed) == EXPECTED_LINES
+    assert parsed["warnings"] == []
+
+
+def test_net_total_split_over_two_lines(parser):
+    parsed = parser.parse_pdf(_order_pdf(options={"net_split": True}), filename="order.pdf")
+    assert parsed["net_total"] == Decimal("4.79")
+    assert parsed["warnings"] == []
+
+
+def test_english_confirmation(parser):
+    parsed = parser.parse_pdf(_order_pdf(options={"language": "en", "joined_heading": True}), filename="order.pdf")
+    assert parsed["language"] == "en"
+    assert parsed["document_title"] == "Confirmation of receipt of the order"
+    assert parsed["invoice_date"].isoformat() == "2030-01-08"
+    assert _lines(parsed) == EXPECTED_LINES
+    assert [l["unit_price"] for l in parsed["lines"]] == [Decimal("0.0168"), Decimal("0.0504"), Decimal("0.0420")]
+    assert (parsed["gross_total"], parsed["net_total"]) == (Decimal("5.70"), Decimal("4.79"))
+    assert parsed["warnings"] == []
+    assert any("Sprache 'en'" in n for n in parsed["notes"])
+
+
+# 5,70 gross / 1,16 = 4,91 net
+def test_reduced_vat_of_2020_is_accepted_in_its_period(parser):
+    parsed = parser.parse_pdf(_order_pdf(date="15.08.2020", gross="5,70", net="4,91"), filename="order.pdf")
+    assert parsed["vat_factor"] == Decimal("1.16")
+    assert parsed["lines"][0]["unit_price"] == Decimal("0.0172")  # 0,02 / 1,16
+    assert parsed["warnings"] == []
+    assert any("16%" in n for n in parsed["notes"])
+
+
+@pytest.mark.parametrize("date", ["30.06.2020", "01.01.2021", "15.08.2030"])
+def test_reduced_vat_outside_its_period_is_refused(parser, date):
+    with pytest.raises(ValueError, match="MwSt-Faktor") as exc:
+        parser.parse_pdf(_order_pdf(date=date, gross="5,70", net="4,91"), filename="order.pdf")
+    assert exc.value.code == "REICHELT_UNSUPPORTED_VAT"
+
+
+def test_one_cent_per_line_is_rounding_not_a_warning(parser):
+    # 3 lines: up to 0,03 difference between the line totals and the merchandise total is rounding.
+    parsed = parser.parse_pdf(_order_pdf(gross="5,68", net="4,77"), filename="order.pdf")
+    assert parsed["warnings"] == []
+    assert any("Rundung" in n for n in parsed["notes"])
+
+
+def test_more_than_one_cent_per_line_is_still_check_a(parser):
+    parsed = parser.parse_pdf(_order_pdf(gross="5,66", net="4,76"), filename="order.pdf")
+    assert any("Prüfung a" in w for w in parsed["warnings"])
+    assert not any("Rundung" in n for n in parsed["notes"])

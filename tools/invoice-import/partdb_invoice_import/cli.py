@@ -96,6 +96,12 @@ def cmd_csv(args: argparse.Namespace) -> int:
         for name, warning in warned:
             _say(f"  {name}: {warning}")
         _say("")
+    noted = [(doc["file_name"], n) for doc in docs for n in (doc.get("notes") or [])]
+    if noted:
+        _say(f"NOTES ({len(noted)}), for information only:")
+        for name, note in noted:
+            _say(f"  {name}: {note}")
+        _say("")
     merged = f" ({before - len(rows)} merged by --merge-same-spn)" if args.merge_same_spn else ""
     if out is None:
         sys.stdout.write(text)
@@ -134,6 +140,8 @@ def _print_plan(plan, mapping) -> None:
             _say(f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}")
         for warning in document.doc.get("warnings") or []:
             _say(f"       WARNING: {warning}")
+        for note in document.doc.get("notes") or []:
+            _say(f"       NOTE: {note}")
     if plan.create:
         _say("")
         _say("Will be created: " + "; ".join(plan.create))
