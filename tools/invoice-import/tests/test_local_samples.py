@@ -1,9 +1,19 @@
-"""Real supplier PDFs, on this machine only: make -C tools/invoice-import test-samples.
+"""Real supplier documents, on this machine only: make -C tools/invoice-import test-samples.
 
-Replaces the old app's tests that named real invoices (SamplesTests, the Reichelt and Conrad sample tests). The PDFs
-come from INVOICE_SAMPLES_DIR (default in the Makefile: local/samples, never tracked). The test reports only a file
-number, the supplier, the layout and counts, never a document number or line content, so its output is safe to quote.
+Replaces the old app's tests that named real invoices (SamplesTests, the Reichelt and Conrad sample tests). The files
+come from INVOICE_SAMPLES_DIR (default in the Makefile: local/samples, never tracked), one sub-folder per supplier:
+
+    local/samples/Conrad/*.pdf   local/samples/Reichelt/*.pdf   local/samples/Mouser/*.pdf   ...
+
+The folder name is the **expected supplier**: a file in `Conrad/` that is detected as another supplier fails. A folder
+whose supplier has no parser yet is reported as "no parser" (skipped, not failed). PDFs directly in the top folder are
+still checked, without an expected supplier.
+
+The test reports only `<Supplier> file N`, the detected parser, the layout and counts, never a file name, document
+number or line content, so its output is safe to quote.
 """
+
+from __future__ import annotations
 
 import io
 import os
@@ -13,31 +23,91 @@ from pathlib import Path
 import pdfplumber
 import pytest
 
-from partdb_invoice_import.parsers import detect_parser_from_text
+from partdb_invoice_import.parsers import PARSER_REGISTRY, detect_parser_from_text
 
-SAMPLES = Path(os.environ.get("INVOICE_SAMPLES_DIR", "")) if os.environ.get("INVOICE_SAMPLES_DIR") else None
-PDFS = sorted(SAMPLES.glob("*.pdf")) if SAMPLES and SAMPLES.is_dir() else []
+# File types a supplier folder may hold. Only PDFs have parsers so far; order-history exports (PI1, decision 5) are
+# listed so they show up as "no reader yet" instead of being ignored.
+PDF_SUFFIXES = {".pdf"}
+EXPORT_SUFFIXES = {".csv", ".xlsx", ".xls"}
 
 
 def _scrub(text: str) -> str:
     return re.sub(r"\d", "#", text)
 
 
+def _registered_supplier_for(folder: str) -> str | None:
+    """The parser supplier name a folder stands for: `Conrad` -> `Conrad Electronic SE`, `Reichelt` -> `Reichelt`."""
+    wanted = folder.casefold()
+    for registration in PARSER_REGISTRY:
+        name = registration.supplier.casefold()
+        if name == wanted or name.split()[0] == wanted:
+            return registration.supplier
+    return None
+
+
+def collect_samples(root: Path | None) -> list[tuple[str, int, Path]]:
+    """(label, number, path) for every sample, numbered per supplier folder in a stable order.
+
+    Label is the folder name, or "" for files directly in the top folder. Hidden files and folders are ignored.
+    """
+    if not root or not root.is_dir():
+        return []
+    found: list[tuple[str, int, Path]] = []
+    top = sorted(p for p in root.iterdir() if p.is_file() and p.suffix.lower() in PDF_SUFFIXES)
+    found += [("", n, p) for n, p in enumerate(top, 1)]
+    for folder in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        files = sorted(
+            p
+            for p in folder.rglob("*")
+            if p.is_file()
+            and not any(part.startswith(".") for part in p.relative_to(folder).parts)
+            and p.suffix.lower() in PDF_SUFFIXES | EXPORT_SUFFIXES
+        )
+        found += [(folder.name, n, p) for n, p in enumerate(files, 1)]
+    return found
+
+
+SAMPLES = Path(os.environ["INVOICE_SAMPLES_DIR"]) if os.environ.get("INVOICE_SAMPLES_DIR") else None
+FILES = collect_samples(SAMPLES)
+
+
+def _id(item: tuple[str, int, Path]) -> str:
+    label, number, _ = item
+    return f"{label or 'top'} file {number}"
+
+
 @pytest.mark.samples
-@pytest.mark.skipif(not PDFS, reason="no PDFs in INVOICE_SAMPLES_DIR")
-@pytest.mark.parametrize("number", range(1, len(PDFS) + 1) if PDFS else [0])
-def test_real_document_parses_without_warnings(number):
-    raw = PDFS[number - 1].read_bytes()
+@pytest.mark.skipif(not FILES, reason="no documents in INVOICE_SAMPLES_DIR")
+@pytest.mark.parametrize("sample", FILES or [("", 0, Path())], ids=_id if FILES else None)
+def test_real_document(sample):
+    label, number, path = sample
+    name = f"{label or 'top'} file {number}"
+    expected = _registered_supplier_for(label) if label else None
+    if label and expected is None:
+        pytest.skip(f"{name}: no parser for {label} yet")
+    if path.suffix.lower() in EXPORT_SUFFIXES:
+        pytest.skip(f"{name}: order export ({path.suffix.lower()}), no reader yet")
+
+    raw = path.read_bytes()
     with pdfplumber.open(io.BytesIO(raw)) as pdf:
         text = "\n".join((page.extract_text() or "") for page in pdf.pages)
+    if not text.strip():
+        pytest.fail(f"{name}: no text layer (scanned image?)", pytrace=False)
     try:
         parser = detect_parser_from_text(text)
-        parsed = parser.parse_pdf(raw, filename=f"file{number}.pdf")
     except ValueError as exc:  # message may contain a document number
-        pytest.fail(f"file {number}: {getattr(exc, 'code', type(exc).__name__)}: {_scrub(str(exc))}", pytrace=False)
-    summary = f"file {number}: {parser.supplier}, layout {parsed.get('layout') or '-'}, {len(parsed['lines'])} lines"
+        pytest.fail(f"{name}: {getattr(exc, 'code', type(exc).__name__)}: {_scrub(str(exc))}", pytrace=False)
+    if expected and parser.supplier != expected:
+        pytest.fail(f"{name}: detected as {parser.supplier}, expected {expected}", pytrace=False)
+    try:
+        parsed = parser.parse_pdf(raw, filename=f"file{number}.pdf")
+    except ValueError as exc:
+        pytest.fail(f"{name}: {parser.supplier}: {getattr(exc, 'code', type(exc).__name__)}: {_scrub(str(exc))}",
+                    pytrace=False)
+    summary = f"{name}: {parser.supplier}, layout {parsed.get('layout') or '-'}, {len(parsed['lines'])} lines"
     # pytest.fail, not assert: a failing assert would print the real values it compared.
     if not parsed["lines"]:
         pytest.fail(f"{summary}: no lines", pytrace=False)
     if parsed["warnings"]:
         pytest.fail(f"{summary}, warnings: {[_scrub(w) for w in parsed['warnings']]}", pytrace=False)
+    print(f"{summary}, no warnings")
