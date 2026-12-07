@@ -30,7 +30,7 @@ Ground rules specific to this plan:
 | I4 | First real use on the server (CSV route) and info-provider enrichment | owner + server UI | yes (data only, through the UI) |
 | I5 | Stage 2: API importer (dry run, dedupe, add stock, attach PDF) | this repo + local Part-DB | no |
 | I6 | Stage 2 on the server, contract test in the upgrade procedure | server (API) | yes (data only) |
-| I7 | Optional: more suppliers, web front end | tbd | tbd |
+| I7 | More suppliers and the part-import web app: see `PART-IMPORT-PHASES.md` | this repo + server | yes |
 
 ---
 
@@ -217,6 +217,9 @@ Acceptance: one real document applied through the API with no duplicate parts; u
 ---
 
 ## I7: Optional extensions (each needs its own owner "go" and, where it adds a service, an ADR)
+
+**Planned in detail on 2026-12-07 in `PART-IMPORT-PHASES.md`** (phases PI0-PI10: Reichelt invoices, Mouser,
+DigiKey, ELV, and the web app `part-import` at `/part-import/`). The notes below are the original outline.
 
 - More suppliers: Reichelt invoices, Mouser, DigiKey, ELV. Each = one parser module, one synthetic fixture, tests,
   registry entry. Mouser and DigiKey also offer CSV order exports, which may be simpler than PDFs: check first.

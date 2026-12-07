@@ -7,8 +7,11 @@
 | `GATEWAY-REQUEST-PART-DB.md` | What the repository owning the proxy and PostgreSQL must do (part A: retire the old app; part B: add Part-DB). Pasted into a session there. |
 | `ANALYSIS-INVOICE-IMPORT-2026-12-01.md` | Can the supplier-PDF parsers of `<old-app-repo>` feed Part-DB without changing upstream code? Findings, options, mapping. |
 | `INVOICE-IMPORT-PHASES.md` | The plan for the PDF import: phases I0 to I7, one Claude Code session per phase. |
+| `PART-IMPORT-PHASES.md` | Phase I7 in detail: more suppliers and the `part-import` web app, phases PI0 to PI10. |
+| `GATEWAY-REQUEST-PART-IMPORT.md` | What the gateway must do for the web app (route `/part-import/`, home-page entry). Pasted into a session there (PI8). |
 
 Start each session with: "Read CLAUDE.md, then do phase Pn of docs/prompts/PART-DB-PODMAN-PHASES.md."
 For the PDF import: "Read CLAUDE.md, then do phase In of docs/prompts/INVOICE-IMPORT-PHASES.md."
+For more suppliers and the web app: "Read CLAUDE.md, then do phase PIn of docs/prompts/PART-IMPORT-PHASES.md."
 New prompts for this fork are written to this folder. They follow `CLAUDE.md`: tokens instead of real host names,
 addresses and user names.
