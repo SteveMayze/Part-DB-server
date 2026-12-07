@@ -58,8 +58,8 @@ Rules:
 ## 2. Stay backward compatible with upstream
 
 - **Prefer new files over edits.** Fork-only material lives in new paths that upstream does not use:
-  `CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`, `tools/invoice-import/`. Do not use the names
-  `scripts/`, `db/`, `docker-data/` or `docker-compose.yaml`: upstream's `.gitignore` ignores them.
+  `CLAUDE.md`, `docs/prompts/`, `docs/fork/`, `deploy/podman/`, `deploy/part-import/`, `tools/invoice-import/`.
+  Do not use the names `scripts/`, `db/`, `docker-data/` or `docker-compose.yaml`: upstream's `.gitignore` ignores them.
 - **Do not edit upstream-tracked files** (code, `config/`, `.env`, `Dockerfile`, `.gitignore`, `.github/workflows/`,
   `composer.*`, `package.json`, upstream docs). If a change is truly unavoidable it must (a) keep upstream's default
   behaviour unchanged when the fork's settings are absent, (b) be as small as possible, (c) be listed in
@@ -109,6 +109,10 @@ Rules:
 - `<old-app-repo>` (the earlier self-written parts app) is being decommissioned; its data has no value.
 - This repository owns: the Part-DB container unit, its secrets `partdb-app-secret` and `partdb-database-url`, its
   folders `/u01/apps/part-db` and `/u01/data/part-db`, and its attachment backup.
+- It also owns the part-import web app (ADR 0011): the container unit `part-import-web`, its secrets
+  `part-import-partdb-token`, `part-import-password-hash` and `part-import-secret-key`, and the folder
+  `/u01/apps/part-import` (configuration only; the app keeps no data and has no data folder or backup). It never
+  edits, restarts or reads the files of `part-db-web`; it talks to Part-DB only through the REST API.
 
 ## 6. How to work
 
@@ -131,7 +135,8 @@ Rules:
     docs/prompts/                 phased Claude Code prompts and cross-repo requests
     docs/fork/                    README, upgrade.md, upstream-sync.md, FORK_CHANGES.md, decisions/
     deploy/podman/                Makefile, Ansible playbooks, Quadlet templates, bin/ helper scripts
-    tools/invoice-import/         supplier-PDF import tool (Python, runs on the Mac; ADR 0006)
+    deploy/part-import/           the part-import web app: Containerfile, Makefile, playbooks, Quadlet (ADR 0011)
+    tools/invoice-import/         supplier-PDF import tool (Python, runs on the Mac; ADR 0006); web/ is the web app
     local/                        real values (tokens.env, inventory.ini, vars.yml, invoices/) - never tracked
 
 ## 8. Decisions log (details in `docs/fork/decisions/`)
@@ -167,6 +172,11 @@ Rules:
 - 2026-12-05: Hardening (P7): read-only container with memory folders for the cache and sessions,
   `HealthOnFailure=kill`; capabilities and logging unchanged (measured). Close-out:
   `docs/prompts/CLOSEOUT-2026-12-05.md`. See ADR 0010.
+- 2026-12-07: P7 confirmed by the owner (browser checks, reboot, nightly backups). I7 planned as
+  `docs/prompts/PART-IMPORT-PHASES.md`: suppliers Reichelt invoices, Mouser, DigiKey (order exports first), ELV (kits
+  skipped), and the web app `part-import` at `/part-import/`: code in this fork (`web/` in the tool, deploy files in
+  `deploy/part-import/`), Flask, one admin user with a password hash, a second API token of `importer`, Part-DB
+  reached over the internal `gateway` network. See ADR 0011.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -174,4 +184,5 @@ Rules:
   and read-only at `https://<server-host>/part-db/` with the shared PostgreSQL 17. Nightly files backup at 02:45,
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
-- Open follow-ups: see the close-out file. Next work is chosen by the owner (I7 options or new requests).
+- P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
+- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0 done 2026-12-07).
