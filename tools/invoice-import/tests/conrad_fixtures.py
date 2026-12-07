@@ -167,3 +167,28 @@ def make_layout_a_pdf(text_lines: list[str], title: str = "Rechnung") -> bytes:
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
+
+
+def make_bundle_pdf(pages: list[tuple[str, list[str]]]) -> bytes:
+    """Several Conrad documents in one PDF, one page each: ``[(title, text_lines), ...]``.
+
+    Reproduces the bundles found in PI2 (delivery note, customer-card page, invoice). Each page is drawn like
+    ``make_layout_a_pdf``: supplier line, bold title, text lines.
+    """
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
+    for title, text_lines in pages:
+        pdf.setFont("Helvetica", 7.0)
+        pdf.drawString(420.0, PAGE_HEIGHT - 60.0, "Conrad Electronic SE")
+        pdf.setFont("Helvetica-Bold", 12.0)
+        pdf.drawString(42.0, PAGE_HEIGHT - 100.0, title)
+        pdf.setFont("Helvetica", 8.0)
+        top = 130.0
+        for line in text_lines:
+            pdf.drawString(42.0, PAGE_HEIGHT - top, line)
+            top += 12.0
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()

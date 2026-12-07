@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from test_local_samples import _registered_supplier_for, collect_samples
+from test_local_samples import _id, _registered_supplier_for, collect_samples
 
 
 def _touch(path: Path) -> None:
@@ -37,3 +37,12 @@ def test_folder_name_maps_to_the_registered_supplier():
     assert _registered_supplier_for("reichelt") == "Reichelt"
     assert _registered_supplier_for("Mouser") is None
     assert _registered_supplier_for("Electronic") is None
+
+
+def test_not_for_import_files_are_collected_and_labelled(tmp_path):
+    _touch(tmp_path / "Reichelt" / "a.pdf")
+    _touch(tmp_path / "Reichelt" / "not-for-import" / "tracking.pdf")
+
+    found = collect_samples(tmp_path)
+
+    assert [_id(item) for item in found] == ["Reichelt file 1", "Reichelt file 2 (not for import)"]

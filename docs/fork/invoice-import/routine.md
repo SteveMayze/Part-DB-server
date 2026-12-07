@@ -79,6 +79,8 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    - `CONFLICT`: several parts have this supplier part number. Merge or correct them in Part-DB first.
    - `REFUSED ...`: a PDF could not be read (the reason is named); nothing was planned.
    - `WARNING ...`: the totals of a document do not add up. Compare with the paper document first.
+   - `NOTE: ...`: for information only, no action needed (a rounding cent, the 2020 VAT rate, an English Reichelt
+     confirmation, only the invoice page of a Conrad delivery-note bundle was read).
 
 3. **Apply.** The same command with `apply` instead of `plan`. It shows the plan again and asks; type `yes`.
    Normal output: one line per document line (`created part #..`, `part #.. +N pcs`), `private copy of the PDF

@@ -180,6 +180,10 @@ Rules:
 - 2026-12-07: Supplier survey (PI1): Mouser and DigiKey are imported from invoice PDFs (their history exports have no
   part lines); no Reichelt invoice exists as PDF, so PI2 fixes the order-confirmation parser and reads Conrad
   delivery-note bundles; order Reichelt, DigiKey, ELV, Mouser; no Display Visions parser for now. See ADR 0012.
+- 2026-12-07: Reichelt and Conrad fixes (PI2): Reichelt columns from the heading's characters, English confirmations,
+  2024 company name, VAT 16 %/5 % only for July-December 2020, up to 1 cent per line is rounding; Conrad reads the
+  invoice page of delivery-note bundles; parser notes are printed, not written into parts; samples not meant for
+  import go into `<Supplier>/not-for-import/` and must be refused. See ADR 0013.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 

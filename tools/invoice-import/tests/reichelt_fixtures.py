@@ -4,6 +4,10 @@ Reproduces what the Reichelt parser reads: the supplier line, the title
 "Eingangsbestätigung der Bestellung (I-..., P...)", "Datum:", a table whose header row holds the column anchors
 (Artikel-Nr., Bezeichnung, WHG, Menge, Einzelpreis, Gesamtpreis) and the "Warenwert" totals with the net amount on
 the next line. Every value is made up; no real names, addresses or document numbers.
+
+Options reproduce what the real confirmations showed in the PI2 survey: heading labels that touch ("WHGMenge"), the
+English version (prices written "€0,02" and printed about 2 pt higher than the rest of the line), the net total split
+over two lines, and the company name since 2024 with letterhead text above the price column.
 """
 
 from __future__ import annotations
@@ -37,9 +41,27 @@ def make_order_confirmation_pdf(
     warenwert_gross: str,
     warenwert_net: str,
     supplier_line: str = "reichelt elektronik GmbH & Co. KG",
-    title: str = "Eingangsbestätigung der Bestellung",
+    title: str | None = None,
+    language: str = "de",
+    joined_heading: bool = False,
+    net_split: bool = False,
+    letterhead_over_prices: bool = False,
 ) -> bytes:
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.pdfgen import canvas
+
+    english = language == "en"
+    labels = (("Item no.", "Name", "WHG", "Quantity", "Item price", "Total price") if english
+              else ("Artikel-Nr.", "Bezeichnung", "WHG", "Menge", "Einzelpreis", "Gesamtpreis"))
+    title = title or ("Confirmation of receipt of the order" if english else "Eingangsbestätigung der Bestellung")
+    xs = [X_ARTICLE, X_DESCRIPTION, X_WHG, X_QUANTITY, X_UNIT, X_TOTAL]
+    if joined_heading:  # every label from WHG on starts exactly where the previous one ends
+        for i in (3, 4, 5):
+            xs[i] = xs[i - 1] + stringWidth(labels[i - 1], "Helvetica", SIZE)
+    price_rise = 2.0 if english else 0.0
+
+    def money(value):
+        return f"€{value}" if english else f"{value} €"
 
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
@@ -49,28 +71,38 @@ def make_order_confirmation_pdf(
         pdf.drawString(x, PAGE_HEIGHT - top - SIZE * 0.8, value)
 
     text(X_ARTICLE, 40.0, supplier_line)
+    if letterhead_over_prices:
+        text(X_TOTAL, 40.0, "reichelt elektronik")
     text(X_ARTICLE, 60.0, f"{title} ({document_no}, {reference})", font="Helvetica-Bold")
-    text(X_ARTICLE, 80.0, f"Datum: {date}")
+    text(X_ARTICLE, 80.0, f"{'Date' if english else 'Datum'}: {date}")
 
     top = 110.0
-    for x, label in ((X_ARTICLE, "Artikel-Nr."), (X_DESCRIPTION, "Bezeichnung"), (X_WHG, "WHG"),
-                     (X_QUANTITY, "Menge"), (X_UNIT, "Einzelpreis"), (X_TOTAL, "Gesamtpreis")):
+    for x, label in zip(xs, labels):
         text(x, top, label)
     for row in rows:
         top += ROW_PITCH
-        text(X_ARTICLE, top, row["article"])
-        text(X_DESCRIPTION, top, row["description"])
-        text(X_WHG, top, row["whg"])
-        text(X_QUANTITY, top, row["menge"])
-        text(X_UNIT, top, f"{row['einzel']} €")
-        text(X_TOTAL, top, f"{row['gesamt']} €")
+        text(xs[0], top, row["article"])
+        text(xs[1], top, row["description"])
+        text(xs[2], top, row["whg"])
+        text(xs[3], top, row["menge"])
+        text(xs[4], top - price_rise, money(row["einzel"]))
+        text(xs[5], top - price_rise, money(row["gesamt"]))
         for line in row["more"]:
             top += ROW_PITCH
-            text(X_DESCRIPTION, top, line)
+            text(xs[1], top, line)
 
     top += 2 * ROW_PITCH
-    text(X_ARTICLE, top, f"Warenwert : {warenwert_gross} €")
-    text(X_ARTICLE, top + ROW_PITCH, f"({warenwert_net} € netto)")
+    if english:
+        text(X_ARTICLE, top, f"Value of goods : = {money(warenwert_gross)}")
+        net_parts = (f"( {money(warenwert_net)}", "net)")
+    else:
+        text(X_ARTICLE, top, f"Warenwert : = {money(warenwert_gross)}")
+        net_parts = (f"({money(warenwert_net)}", "netto)")
+    if net_split:
+        text(X_ARTICLE, top + ROW_PITCH, net_parts[0])
+        text(X_ARTICLE, top + 2 * ROW_PITCH, net_parts[1])
+    else:
+        text(X_ARTICLE, top + ROW_PITCH, " ".join(net_parts))
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
