@@ -29,8 +29,15 @@ tracks after PI1; the owner may reorder them or interleave them.
    of an order, that export is the preferred input; it carries clean part numbers and prices without PDF layout
    guessing. DigiKey removes old orders from its history, so orders older than that window may exist only as PDFs:
    PI1 finds out how far back each history goes and whether a PDF parser is still needed for the older documents.
+   **Replaced after PI1 (ADR 0012):** both sites export only lists of orders or invoices, without part lines, so
+   Mouser and DigiKey are imported from their **invoice PDFs**.
 6. **ELV kits are not recorded.** Kit lines on an ELV document are recognised and skipped: they do not become parts,
    they appear in the plan as `SKIPPED (kit)` and still count in the check of line totals against the document total.
+
+**Changed after the PI1 survey (owner, 2026-12-07, ADR 0012):** no Reichelt invoice exists as a PDF (Reichelt sends it
+on paper), so PI2 fixes the Reichelt **order-confirmation** parser instead and also reads the invoice page of Conrad
+delivery-note bundles; the supplier phases run in the order Reichelt, DigiKey, ELV, Mouser (renumbered below);
+Display Visions (one invoice) gets no parser for now. Findings: `docs/fork/invoice-import/survey-2026-12-07.md`.
 
 ## Ground rules for this plan
 
@@ -50,10 +57,10 @@ tracks after PI1; the owner may reorder them or interleave them.
 |---|---|---|---|
 | PI0 | Decisions, ADR, layout, P7 close-out note | this repo | no |
 | PI1 | Supplier survey on the real samples; sample test per supplier folder | Mac | no |
-| PI2 | Reichelt invoices (supplier template) | this repo | no |
-| PI3 | Mouser (supplier template) | this repo | no |
-| PI4 | DigiKey (supplier template) | this repo | no |
-| PI5 | ELV (supplier template) | this repo | no |
+| PI2 | Reichelt order confirmations (fixes) and Conrad bundles | this repo | no |
+| PI3 | DigiKey (supplier template) | this repo | no |
+| PI4 | ELV (supplier template) | this repo | no |
+| PI5 | Mouser (supplier template) | this repo | no |
 | PI6 | Web app, local only (upload, plan, apply, login) | Mac + throw-away Part-DB | no |
 | PI7 | Container image and deployment files (dry runs only) | this repo | no |
 | PI8 | Gateway: route `/part-import/` and home-page entry | `<gateway-repo>` (`GATEWAY-REQUEST-PART-IMPORT.md`) | yes |
@@ -138,18 +145,16 @@ PI2-PI5 and the input type per supplier.
 
 ---
 
-## Supplier template (PI2 Reichelt invoices, PI3 Mouser, PI4 DigiKey, PI5 ELV)
+## Supplier template (PI2 Reichelt confirmations, PI3 DigiKey, PI4 ELV, PI5 Mouser)
 
 Each supplier phase follows the same steps; the survey from PI1 fills in the details. Phase order is the owner's
-choice from PI1.
+choice from PI1 (ADR 0012). PI2 changes existing parsers rather than adding one: it uses the steps that apply
+(fixes with a test per cause from the survey, synthetic fixtures for each awkward case, `make test-samples`).
 
 1. **Parser module** `partdb_invoice_import/parsers/<supplier>.py` returning the same `dict` shape as the Conrad and
    Reichelt parsers (document header, lines, totals, warnings), with stable error codes (`<SUPPLIER>_...`) and the
-   English explanations the CLI already shows. For Reichelt, the invoice parser sits beside the existing
-   order-confirmation parser; both stay.
-   For Mouser and DigiKey the **order-history export** comes first (decision 5): a reader with the same output shape;
-   the CLI and the web app accept that file type for that supplier only. A PDF parser for the same supplier is added
-   only if PI1 showed it is needed for older orders and the owner agreed.
+   English explanations the CLI already shows. Mouser and DigiKey are read from their invoice PDFs (ADR 0012); the
+   order-history exports are not used.
 2. **Detection:** register it in `parsers/__init__.py` so `--supplier auto` recognises it and refuses a document it
    only half recognises. Add the supplier to the `--supplier` choices and to `mappings/default.yaml`
    (supplier name from PI1).

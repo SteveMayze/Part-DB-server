@@ -19,7 +19,7 @@ venv: $(PY) ## create .venv with the tool and its test dependencies
 test: $(PY) ## run the tests (synthetic documents only)
 	$(PY) -m pytest -q
 
-test-samples: $(PY) ## check real PDFs in INVOICE_SAMPLES_DIR (default local/samples); output stays on this Mac
+test-samples: $(PY) ## check real documents in INVOICE_SAMPLES_DIR/<Supplier>/ (default local/samples); output stays on this Mac
 	INVOICE_SAMPLES_DIR="$${INVOICE_SAMPLES_DIR:-$(ROOT)/local/samples}" $(PY) -m pytest -q -m samples
 
 test-partdb: $(PY) ## integration test against the throw-away Part-DB of local/spike (up.sh, setup.py first)

@@ -34,11 +34,13 @@ The tests use **synthetic documents only**: PDFs drawn by `tests/conrad_fixtures
 with made-up numbers. Real documents are checked separately, on this Mac only:
 
 ```sh
-make -C tools/invoice-import test-samples    # every PDF in local/samples (or INVOICE_SAMPLES_DIR)
+make -C tools/invoice-import test-samples    # every document in local/samples/<Supplier>/ (or INVOICE_SAMPLES_DIR)
 ```
 
-Its output names files only by number ("file 2") and replaces every digit of a message with `#`, so it can be quoted
-in a report.
+Put each supplier's documents in a folder named after the supplier (`Conrad`, `Reichelt`, `Mouser`, `DigiKey`, `ELV`).
+The folder name is the expected supplier: a file detected as another supplier fails. A folder whose supplier has no
+parser yet, and order exports (`.csv`, `.xlsx`) without a reader, are reported as skipped. Its output names files only
+by folder and number ("Mouser file 2") and replaces every digit of a message with `#`, so it can be quoted in a report.
 
 `make -C tools/invoice-import test-partdb` runs the stage-2 integration test against the throw-away Part-DB on this
 Mac (`local/spike/up.sh`, then `python3 -I local/spike/setup.py` for an API token). It refuses any other address.
