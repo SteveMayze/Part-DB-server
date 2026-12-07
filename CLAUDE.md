@@ -177,6 +177,9 @@ Rules:
   skipped), and the web app `part-import` at `/part-import/`: code in this fork (`web/` in the tool, deploy files in
   `deploy/part-import/`), Flask, one admin user with a password hash, a second API token of `importer`, Part-DB
   reached over the internal `gateway` network. See ADR 0011.
+- 2026-12-07: Supplier survey (PI1): Mouser and DigiKey are imported from invoice PDFs (their history exports have no
+  part lines); no Reichelt invoice exists as PDF, so PI2 fixes the order-confirmation parser and reads Conrad
+  delivery-note bundles; order Reichelt, DigiKey, ELV, Mouser; no Display Visions parser for now. See ADR 0012.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
