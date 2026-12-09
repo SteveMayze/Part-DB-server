@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Upload{% endblock %}
+{% block main %}
+<h1>Upload supplier documents</h1>
+<p>Invoices (Conrad, DigiKey, ELV, Mouser) or Reichelt order confirmations, as PDF. Nothing is written to Part-DB
+until you apply the plan.</p>
+<form method="post" action="{{ url_for('receive') }}" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Documents <input type="file" name="documents" accept="application/pdf,.pdf" multiple required></label>
+  <label>Supplier
+    <select name="supplier">
+      {% for s in suppliers %}<option value="{{ s }}">{{ "detect automatically" if s == "auto" else s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Storage location <small>(levels separated by "->"; created if missing; empty: none)</small>
+    <input type="text" name="location" list="locations" autocomplete="off" placeholder="Shelf->Box 3">
+  </label>
+  <datalist id="locations">{% for l in locations %}<option value="{{ l }}">{% endfor %}</datalist>
+  <button type="submit">Show the plan</button>
+</form>
+<p class="hint">A part bought before (same supplier and supplier part number) gets more stock instead of a duplicate;
+lines with the same number in several documents go to one part. Every part gets a private copy of its PDF.</p>
+{% endblock %}

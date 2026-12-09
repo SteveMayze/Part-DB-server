@@ -244,6 +244,69 @@ no value, it **asks** for the token twice; paste it there. Normal output: nothin
 `-U` to replace it. The tool reads it with `security find-generic-password` (macOS may ask once to allow that).
 The token is never printed; a refused token shows as `HTTP 401 (token wrong or expired)`.
 
+## The web app part-import (PI6, ADR 0011)
+
+The same plan and apply as above, in the browser, so a document can be imported from any device, also the iPad and
+iPhone. It reuses the parsers, the importer and the API client; the plan table comes from the same code as the
+command line's (`partdb_invoice_import/report.py`). Code: `partdb_invoice_import/web/`, installed with the `[web]`
+extra (Flask, gunicorn; `make venv` installs it). In PI6 it runs **on this Mac only**, against the throw-away
+Part-DB; the server comes in PI7-PI9.
+
+**Try it on the Mac.**
+
+    make -C tools/invoice-import web-password    # once: choose a password (12+ characters); only its hash is kept
+    make -C tools/invoice-import web             # then open http://127.0.0.1:8090/part-import/ ; Ctrl+C stops it
+
+`web-password` writes the hash to `local/part-import/password-hash` (owner-only); `web` makes a random signing key in
+`local/part-import/secret-key` the first time, and uses the throw-away Part-DB (`http://127.0.0.1:8089/`, token
+`local/spike/api-token`). The app listens on 127.0.0.1 only, so no other device can reach it.
+
+**Pages.** Log in (one admin user) -> **Upload** one or more PDFs (supplier "detect automatically" or a fixed one,
+storage location from Part-DB's list or typed) -> **Plan** (the summary and the line table of `plan`, with warnings,
+notes, skipped lines and what would be created; or a refusal page with the error code and its explanation) ->
+**Apply this plan** -> links to every part written and to the parts by tag `doc:<number>`, for the enrichment step.
+**Cancel** and **Log out** delete the uploaded files.
+
+**Safety.**
+
+- Apply works only on the plan shown: the plan is made again just before writing, and if Part-DB changed in between
+  (for example another part with the same supplier part number appeared), nothing is written and the new plan is
+  shown. Documents already applied and CONFLICT lines are refused, as on the command line. There is no "force": a
+  half-way apply is repaired with the command line (`apply --force`).
+- Login: the password is checked against its hash; after each wrong password the next attempt waits longer (1, 2,
+  4, ... 30 seconds). The session cookie `part_import_session` is `HttpOnly`, `SameSite=Lax`, limited to
+  `/part-import/`, and `Secure` (sent over HTTPS only) except in the local test (`PART_IMPORT_COOKIE_SECURE=0`, because
+  the Mac test runs on plain http).
+- Every form carries a CSRF token: another web page cannot send a form here in your name.
+- Uploads: PDF only, checked by content; at most 10 files of 20 MB. They wait in the upload folder (in the container
+  a memory folder) only between plan and apply, and are deleted after apply, on cancel, on logout and after 30
+  minutes.
+- Logs carry no file names, document numbers, prices or the token: only counts and outcomes ("plan: 1 document(s),
+  6 line(s)"). The PDF library's debug output (which holds document text) is switched off.
+- The pages allow no scripts or content from elsewhere (Content-Security-Policy) and cannot be framed.
+- `/healthz` answers as long as the app runs, also when Part-DB is down (so an upgrade of Part-DB does not get the
+  app restarted); Part-DB's state is shown as a banner on the pages instead.
+
+**Settings** (environment variables; secrets only as files):
+
+| Variable | Meaning |
+|---|---|
+| `PART_IMPORT_PARTDB_URL` | Part-DB's address for the API; in the container `http://part-db-web:80/` (internal network) |
+| `PART_IMPORT_PARTDB_PUBLIC_URL` | Part-DB's address in the browser, for the links (`https://<server-host>/part-db/`); default: the one above |
+| `PART_IMPORT_TOKEN_FILE` | file with the API token (the web app's own token of the user `importer`) |
+| `PART_IMPORT_PASSWORD_HASH_FILE` | file with the password hash (`python -m partdb_invoice_import.web.passwd` prints one) |
+| `PART_IMPORT_SECRET_KEY_FILE` | file with 32+ random characters that sign the session cookie |
+| `PART_IMPORT_MAPPING_FILE` | optional mapping file, as `--category-map` |
+| `PART_IMPORT_PREFIX` | address prefix, default `/part-import` (works whether or not the proxy strips it) |
+| `PART_IMPORT_UPLOAD_DIR` | upload folder; default a new temporary folder |
+| `PART_IMPORT_TRUSTED_PROXIES` | networks whose `X-Forwarded-Proto/-Host/-Prefix` are believed; default the private ranges |
+| `PART_IMPORT_COOKIE_SECURE` | `1` (default); `0` only for the local test |
+| `PART_IMPORT_CA_FILE` | optional root certificate, only for an `https://` Part-DB address |
+
+Tests: `tests/test_web.py` (fake Part-DB: login on every page, CSRF, file checks, plan changed, uploads deleted,
+logs, prefix and proxy headers) and `tests/test_web_live.py` (`make test-partdb`: the pages against the throw-away
+Part-DB, with public links).
+
 ## Errors and warnings
 
 A document that cannot be read raises `ParserError` (a `ValueError`) with a German message and a stable `code`, for
