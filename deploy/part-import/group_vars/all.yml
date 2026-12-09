@@ -1,0 +1,41 @@
+---
+# Defaults for the part-import web app (ADR 0011, phase PI7). NO REAL VALUES in this tracked file (CLAUDE.md section 1).
+# Real values come from the SAME local files as Part-DB's deployment: local/inventory.ini (server and service user)
+# and local/vars.yml (partdb_public_host). Plain-language guide: docs/fork/part-import.md.
+
+# ---- Image (built on the server from a commit; there is no registry) ------------------------------------------
+# The image is localhost/part-import-web:<commit>. `make build` builds the current commit; `make deploy` installs it.
+partimport_image_repo: localhost/part-import-web
+# Set by the Makefile from the commit (git rev-parse --short=12 HEAD); the playbooks refuse an empty value.
+partimport_image_tag: ""
+
+# ---- Address -----------------------------------------------------------------------------------------------
+# The gateway's host name (the token <server-host>); the real one comes from local/vars.yml. The deploy refuses this.
+partdb_public_host: server.example.internal
+partimport_prefix: /part-import
+# Part-DB for the API: directly over the gateway network, by container name, no proxy, no certificate (ADR 0011, 5).
+partimport_partdb_url: http://part-db-web:80/
+# Part-DB in the browser, for the links the app shows after apply.
+partimport_partdb_public_url: "https://{{ partdb_public_host }}/part-db/"
+partimport_port: 8000            # inside the container only; the gateway proxies to part-import-web:8000
+
+# ---- Names that belong to this repository (CLAUDE.md section 5, ADR 0011) --------------------------------------
+partimport_container_name: part-import-web
+partimport_unit_name: part-import-web
+partimport_token_secret: part-import-partdb-token
+partimport_password_secret: part-import-password-hash
+partimport_key_secret: part-import-secret-key
+partimport_apps_dir: /u01/apps/part-import   # DEPLOYED, PREVIOUS image, mapping.yaml, build-tmp/; no data
+u01_mount: /u01
+
+# ---- Owned by the gateway repository (only checked, never created or changed here) -----------------------------
+gateway_network_unit: gateway.network
+gateway_network_name: gateway
+
+# ---- Limits (measured in PI7 on the Mac; checked again in PI9) -------------------------------------------------
+partimport_memory_limit: 512m    # the upload memory folder counts against this too
+partimport_pids_limit: 128
+partimport_uploads_size: 160m    # memory folder for uploads between plan and apply (the gateway allows 25 MB per request)
+
+# ---- Health check -------------------------------------------------------------------------------------------
+partimport_health_wait_seconds: 60

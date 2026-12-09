@@ -10,6 +10,9 @@ into parts in Part-DB through Part-DB's REST API. It is a **separate application
 `<service-user>`, container `part-import-web`, a Python web server listening on **port 8000** inside the container,
 network `gateway` only, no published port, its own login and cookie. It keeps no data: no database, no data folder, no
 backup path. It reaches Part-DB directly over the `gateway` network, not through the proxy.
+Added after the fork's PI7 (2026-12-09): `GET /part-import/healthz` answers `{"status": "ok"}` without a login (useful
+for `make smoke`); the app accepts the prefix stripped (`handle_path` with `X-Forwarded-Prefix`) or kept, and believes
+`X-Forwarded-*` only from private addresses; its session cookie is limited to the path `/part-import/`.
 
 ---
 

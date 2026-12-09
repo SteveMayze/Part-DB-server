@@ -249,8 +249,9 @@ The token is never printed; a refused token shows as `HTTP 401 (token wrong or e
 The same plan and apply as above, in the browser, so a document can be imported from any device, also the iPad and
 iPhone. It reuses the parsers, the importer and the API client; the plan table comes from the same code as the
 command line's (`partdb_invoice_import/report.py`). Code: `partdb_invoice_import/web/`, installed with the `[web]`
-extra (Flask, gunicorn; `make venv` installs it). In PI6 it runs **on this Mac only**, against the throw-away
-Part-DB; the server comes in PI7-PI9.
+extra (Flask, gunicorn; `make venv` installs it). On the Mac it runs against the throw-away Part-DB (below); on the
+server it runs as the container `part-import-web` (`deploy/part-import/`, guide `docs/fork/part-import.md`, ADR 0017),
+whose health check is `python -m partdb_invoice_import.web.health`.
 
 **Try it on the Mac.**
 

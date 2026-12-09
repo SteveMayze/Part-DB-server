@@ -1,0 +1,21 @@
+---
+# Render the unit on the Mac into deploy/part-import/build/ for inspection and tests. Touches no server.
+# Run: make -C deploy/part-import render      (fake values from inventory.example.ini and group_vars only)
+- name: Render the part-import unit locally
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    build_dir: "{{ playbook_dir }}/build"
+  tasks:
+    - name: Create the build folder
+      ansible.builtin.file:
+        path: "{{ build_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Render the Quadlet unit
+      ansible.builtin.template:
+        src: templates/part-import-web.container.j2
+        dest: "{{ build_dir }}/{{ partimport_unit_name }}.container"
+        mode: "0644"

@@ -1,0 +1,182 @@
+---
+# Deploy or update the part-import web app. Run: make -C deploy/part-import deploy   (rehearse: make deploy-check)
+# Runs as the service user over SSH. NO sudo. Plain-language guide: docs/fork/part-import.md.
+#
+# What it does, in order:
+#   refuses when: the git tree is dirty, a placeholder value is still set, /u01 is not mounted, the gateway network
+#   or one of the three secrets is missing, or the image of this commit was not built (`make build`);
+#   creates {{ partimport_apps_dir }} if missing; copies the owner's mapping (local/invoice-import-map.yaml) or an empty
+#   one (= the defaults) and checks it with the image; installs the Quadlet unit; (re)starts the app; waits until the
+#   health check passes; records what is deployed (for status and rollback).
+# It never deletes anything and never touches Part-DB or other apps.
+
+- name: Checks on the Mac before touching the server
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Refuse a dirty git tree (deploy only what is committed)
+      ansible.builtin.command: git -C {{ playbook_dir }}/../.. status --porcelain
+      register: git_status
+      changed_when: false
+      check_mode: false
+      failed_when: git_status.stdout | length > 0 and not (allow_dirty | default(false) | bool)
+
+    - name: Is there an owner's mapping in local/?
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../../local/invoice-import-map.yaml"
+      register: local_mapping
+
+- name: Deploy the part-import web app
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  vars:
+    image_ref: "{{ partimport_image_repo }}:{{ partimport_image_tag }}"
+    unit_file: "{{ ansible_facts.user_dir }}/.config/containers/systemd/{{ partimport_unit_name }}.container"
+    service: "{{ partimport_unit_name }}.service"
+    mapping_source: "{{ playbook_dir }}/../../local/invoice-import-map.yaml"
+    owner_mapping: "{{ hostvars['localhost'].local_mapping.stat.exists }}"
+  tasks:
+    # ---- Refusals: nothing is changed before all of these pass ------------------------------------------------
+    - name: Refuse placeholder or malformed settings
+      ansible.builtin.assert:
+        that:
+          - partdb_public_host != 'server.example.internal'
+          - partdb_public_host is match('^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$')
+          - partimport_prefix is match('^/[a-z0-9-]+$')
+          - partimport_image_tag is match('^[0-9a-f]{12}$')
+        fail_msg: >-
+          A setting is still the example value or malformed (the image tag comes from the Makefile; run the playbook
+          through `make -C deploy/part-import deploy`). Nothing was changed.
+        quiet: true
+
+    - name: Refuse when {{ u01_mount }} is not mounted (the data disk)
+      ansible.builtin.command: mountpoint -q {{ u01_mount }}
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when the gateway network is missing (created by the gateway repository)
+      ansible.builtin.command: podman network exists {{ gateway_network_name }}
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when a secret is missing (owner's step is make -C deploy/part-import secrets)
+      ansible.builtin.command: podman secret exists {{ item }}
+      loop: ["{{ partimport_token_secret }}", "{{ partimport_password_secret }}", "{{ partimport_key_secret }}"]
+      changed_when: false
+      check_mode: false
+
+    - name: Refuse when the image of this commit was not built (make -C deploy/part-import build)
+      ansible.builtin.command: podman image exists {{ image_ref }}
+      changed_when: false
+      check_mode: false
+
+    # ---- Folder and mapping ---------------------------------------------------------------------------------------
+    - name: Create {{ partimport_apps_dir }} if missing (configuration only; the app keeps no data)
+      ansible.builtin.file:
+        path: "{{ partimport_apps_dir }}"
+        state: directory
+        mode: "0750"
+
+    - name: Copy the owner's mapping (local/invoice-import-map.yaml; the replaced file is kept, ending in ~)
+      ansible.builtin.copy:
+        src: "{{ mapping_source }}"
+        dest: "{{ partimport_apps_dir }}/mapping.yaml"
+        mode: "0644"
+        backup: true
+      register: mapping_owner
+      when: owner_mapping | bool
+
+    - name: Or write an empty mapping (the tracked defaults apply)
+      ansible.builtin.copy:
+        content: "# No local/invoice-import-map.yaml on the Mac: the defaults of mappings/default.yaml apply.\n{}\n"
+        dest: "{{ partimport_apps_dir }}/mapping.yaml"
+        mode: "0644"
+        backup: true
+      register: mapping_default
+      when: not owner_mapping | bool
+
+    - name: Check the mapping with the image (a broken mapping would stop the app from starting)
+      ansible.builtin.command: >-
+        podman run --rm --network none --read-only --cap-drop all
+        -v {{ partimport_apps_dir }}/mapping.yaml:/config/mapping.yaml:ro {{ image_ref }}
+        python -c "from partdb_invoice_import.mapping import load_mapping; load_mapping('/config/mapping.yaml')"
+      changed_when: false
+      when: not ansible_check_mode
+
+    # ---- Unit ----------------------------------------------------------------------------------------------------
+    - name: Read what is deployed now
+      ansible.builtin.slurp:
+        src: "{{ partimport_apps_dir }}/DEPLOYED"
+      register: deployed_now
+      failed_when: false
+      check_mode: false
+
+    - name: Remember the previous version (for rollback)
+      ansible.builtin.set_fact:
+        previous: "{{ (deployed_now.content | b64decode | from_yaml) if deployed_now.content is defined else {} }}"
+
+    - name: Install the Quadlet unit (the replaced file is kept next to it, ending in ~)
+      ansible.builtin.template:
+        src: templates/part-import-web.container.j2
+        dest: "{{ unit_file }}"
+        mode: "0644"
+        backup: true
+      register: unit
+
+    - name: Let systemd re-read the units (Quadlet regenerates {{ service }})
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+      when: unit.changed
+
+    - name: Is the app running?
+      ansible.builtin.command: systemctl --user is-active {{ service }}
+      register: active
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Start or restart the app (only when something changed or it is not running)
+      ansible.builtin.systemd_service:
+        name: "{{ service }}"
+        state: restarted
+        scope: user
+      when: unit.changed or mapping_owner.changed | default(false) or mapping_default.changed | default(false)
+            or active.stdout != 'active'
+
+    - name: Wait until the health check passes (up to {{ partimport_health_wait_seconds }} s)
+      ansible.builtin.command: podman healthcheck run {{ partimport_container_name }}
+      register: health
+      until: health.rc == 0
+      retries: "{{ (partimport_health_wait_seconds | int / 5) | int }}"
+      delay: 5
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Note the image ID
+      ansible.builtin.command: podman image inspect --format '{{ '{{' }}.Id{{ '}}' }}' {{ image_ref }}
+      register: image_id
+      changed_when: false
+      check_mode: false
+
+    # ---- Record what is deployed (used by rollback and status) -----------------------------------------------------
+    - name: Record the deployed version
+      ansible.builtin.copy:
+        dest: "{{ partimport_apps_dir }}/DEPLOYED"
+        mode: "0640"
+        content: |
+          # Written by deploy/part-import/deploy.yml. Read by status and rollback.
+          image_tag: {{ partimport_image_tag }}
+          image_id: {{ image_id.stdout }}
+          previous_tag: {{ (previous.image_tag if previous.image_tag | default('') != partimport_image_tag else previous.previous_tag) | default('') }}
+          mapping: {{ 'local/invoice-import-map.yaml' if owner_mapping | bool else 'defaults' }}
+      when: not ansible_check_mode
+
+    - name: Done
+      ansible.builtin.debug:
+        msg:
+          - "part-import {{ partimport_image_tag }} is {{ 'healthy' if not ansible_check_mode else 'not started (rehearsal)' }}."
+          - "Address (once the gateway route exists, PI8): https://{{ partdb_public_host }}{{ partimport_prefix }}/"
+          - "Mapping: {{ 'local/invoice-import-map.yaml' if owner_mapping | bool else 'the defaults' }}"

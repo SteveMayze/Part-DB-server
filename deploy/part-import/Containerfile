@@ -1,0 +1,42 @@
+# The part-import web app (ADR 0011, phase PI7). Built ON THE SERVER by `make -C deploy/part-import build`, from the
+# committed files only (a `git archive` of tools/invoice-import plus this folder), so the image matches a commit.
+# Two stages: the first installs the app into a virtual environment, the second copies only that environment into a
+# fresh base image, so pip's caches, the source tree and the build stage's files do not end up in the final image.
+
+# ---- stage 1: install ------------------------------------------------------------------------------------------
+# Official Python image (Debian 13 "trixie", slim variant), pinned to a release tag AND its multi-platform digest:
+# the same bytes on every build. Podman picks the linux/amd64 variant on the server, linux/arm64 on the Mac.
+FROM docker.io/library/python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+# No .pyc files written at run time, no pip version check, no pip cache in the layer.
+ENV PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
+# A virtual environment at a fixed place: stage 2 copies exactly this folder.
+RUN python -m venv /opt/part-import
+# The tool's source (pyproject.toml and the package), from the git archive.
+COPY tools/invoice-import/ /src/
+# The exact versions of every package (made by `make lock`); pip refuses anything else.
+COPY deploy/part-import/requirements.lock /src/requirements.lock
+# Install the tool with its web extra (Flask, gunicorn), limited to the locked versions; all are ready-made wheels,
+# so no compiler is needed (the slim image has none). Then compile the .py files once, because the container runs
+# read-only and could not write them later.
+RUN /opt/part-import/bin/pip install --constraint /src/requirements.lock "/src[web]" \
+ && /opt/part-import/bin/python -m compileall -q /opt/part-import
+
+# ---- stage 2: run --------------------------------------------------------------------------------------------------
+FROM docker.io/library/python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH=/opt/part-import/bin:$PATH
+# A user without a login and without a home folder: the app never runs as root inside the container.
+RUN groupadd --system --gid 10001 app && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+# Only the finished environment from stage 1 (owned by root, so the app cannot change its own code).
+COPY --from=build /opt/part-import /opt/part-import
+# The upload folder (a memory folder, tmpfs, is mounted over it at run time) and the folder for the mapping file.
+RUN mkdir -m 0700 /uploads && chown app:app /uploads && mkdir -m 0755 /config
+USER 10001:10001
+# Inside the container only; the gateway's proxy reaches it as part-import-web:8000. Nothing is published.
+EXPOSE 8000
+# The health check is set in the Quadlet unit (HealthCmd): python -m partdb_invoice_import.web.health.
+# gunicorn: one worker process (the login delay and the Part-DB status are kept per process) with 4 threads;
+# its heartbeat files in /dev/shm (memory); the access log (method, path, status; no form data) to the journal;
+# 120 s per request, enough for a large apply.
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4", "--timeout", "120", \
+     "--worker-tmp-dir", "/dev/shm", "--access-logfile", "-", "--error-logfile", "-", \
+     "partdb_invoice_import.web:create_app()"]

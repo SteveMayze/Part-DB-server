@@ -1,0 +1,47 @@
+---
+# Read-only overview of the part-import web app. Run: make -C deploy/part-import status   (changes nothing; no sudo)
+# Shows names and states only: never a secret value, never the unit file or `podman inspect` output.
+- name: part-import status
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  tasks:
+    - name: Collect the facts (read only)
+      ansible.builtin.shell: |
+        say() { printf '%-24s %s\n' "$1" "$2"; }
+        yn() { if "$@" >/dev/null 2>&1; then echo yes; else echo NO; fi; }
+        c={{ partimport_container_name }}
+        say "data disk mounted" "$(yn mountpoint -q {{ u01_mount }})"
+        say "network {{ gateway_network_name }}" "$(yn podman network exists {{ gateway_network_name }})"
+        for s in {{ partimport_token_secret }} {{ partimport_password_secret }} {{ partimport_key_secret }}; do
+          say "secret $s" "$(yn podman secret exists $s)"
+        done
+        say "unit file" "$(test -f ~/.config/containers/systemd/{{ partimport_unit_name }}.container && echo present || echo absent)"
+        say "service" "$(systemctl --user is-active {{ partimport_unit_name }}.service 2>&1) / $(systemctl --user is-enabled {{ partimport_unit_name }}.service 2>&1)"
+        if podman container exists $c; then
+          say "container" "$(podman ps -a --filter name="^$c\$" --format '{{ '{{' }}.Status{{ '}}' }}')"
+          say "image" "$(podman ps -a --filter name="^$c\$" --format '{{ '{{' }}.Image{{ '}}' }}')"
+          say "read-only" "$(podman inspect --format '{{ '{{' }}.HostConfig.ReadonlyRootfs{{ '}}' }}' $c)"
+          say "capabilities" "$(podman exec $c sh -c 'grep CapEff /proc/1/status' 2>/dev/null | awk '{print $2}')"
+          say "user in container" "$(podman exec $c id -u 2>/dev/null)"
+          say "memory" "$(podman stats --no-stream --format '{{ '{{' }}.MemUsage{{ '}}' }}' $c 2>&1)"
+          say "uploads folder" "$(podman exec $c df -h /uploads 2>/dev/null | awk 'NR>1 {print $3 " of " $2}')"
+          say "published ports" "$(podman port $c 2>/dev/null | wc -l) (must be 0)"
+        else
+          say "container" "none"
+        fi
+        echo "--- images (localhost/part-import-web)"
+        podman images --format '{{ '{{' }}.Tag{{ '}}' }}  {{ '{{' }}.CreatedSince{{ '}}' }}  {{ '{{' }}.Size{{ '}}' }}' {{ partimport_image_repo }} 2>/dev/null | head -5
+        echo "--- deployed (from {{ partimport_apps_dir }}/DEPLOYED)"
+        grep -v '^#' {{ partimport_apps_dir }}/DEPLOYED 2>/dev/null || echo "nothing deployed yet"
+        echo "--- listening TCP ports on the server"
+        ss -ltnH | awk '{print $4}' | sed -E 's/.*:([0-9]+)$/\1/' | sort -nu | tr '\n' ' '; echo
+      args:
+        executable: /bin/bash
+      register: facts
+      changed_when: false
+      check_mode: false
+
+    - name: Status
+      ansible.builtin.debug:
+        var: facts.stdout_lines
