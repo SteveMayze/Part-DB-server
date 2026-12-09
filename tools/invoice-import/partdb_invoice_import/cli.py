@@ -1,6 +1,6 @@
 """partdb-invoice-import: supplier PDFs -> Part-DB.
 
-    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt|digikey|elv] [--location "Shelf->Box 3"]
+    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt|digikey|elv|mouser] [--location "Shelf->Box 3"]
                               [--category-map map.yaml] [--out import.csv] [--delimiter ";"] [--merge-same-spn] [--force]
     partdb-invoice-import plan <pdf>... [--location ...] [--supplier ...] [--category-map ...] [--config ...]
     partdb-invoice-import apply <pdf>... [same options] [--yes] [--force]
@@ -34,18 +34,20 @@ def _money(value) -> str:
 
 
 def _summary(docs: list[dict], mapping) -> list[str]:
-    header = ("file", "supplier", "document", "date", "lines", "quantity", "lines net", "doc net", "doc gross", "warnings")
+    header = ("file", "supplier", "document", "date", "lines", "skipped", "quantity", "lines net", "doc net", "doc gross",
+              "warnings")
     table = [header]
     for doc in docs:
         lines_net = sum((Decimal(l["unit_price"]) * l["quantity"] for l in doc["lines"]), Decimal("0"))
         date = doc.get("invoice_date")
         table.append((
             doc["file_name"], mapping.supplier(doc["supplier"]), str(doc["invoice_no"]), date.isoformat() if date else "-",
-            str(len(doc["lines"])), str(sum(l["quantity"] for l in doc["lines"])), _money(lines_net),
+            str(len(doc["lines"])), str(len(doc.get("skipped") or [])), str(sum(l["quantity"] for l in doc["lines"])),
+            _money(lines_net),
             _money(doc.get("net_total")), _money(doc.get("gross_total")), str(len(doc.get("warnings") or [])),
         ))
     widths = [max(len(r[i]) for r in table) for i in range(len(header))]
-    numeric = {4, 5, 6, 7, 8, 9}
+    numeric = {4, 5, 6, 7, 8, 9, 10}
     out = []
     for n, r in enumerate(table):
         out.append("  ".join(c.rjust(w) if i in numeric else c.ljust(w) for i, (c, w) in enumerate(zip(r, widths))).rstrip())
@@ -139,6 +141,7 @@ def _print_plan(plan, mapping) -> None:
         flag = f"   ALREADY APPLIED ({len(document.already_applied)} part(s) carry doc:{document.doc_no})" \
             if document.already_applied else ""
         _say(f"{document.doc_no} ({document.pdf.name}){flag}")
+        shown = []  # (position, text): part lines and skipped lines in the order of the document
         for a in document.actions:
             price = f"{a.row.price:.4f}"
             if a.kind not in ("NEW", "DONE", "REPAIR") and a.kind != CONFLICT:
@@ -147,10 +150,14 @@ def _print_plan(plan, mapping) -> None:
                 else:
                     price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
                         else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
-            _say(f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}")
+            shown.append((a.line_no, f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}"))
         for item in document.doc.get("skipped") or []:
-            _say(f"  {item.get('position', ''):>3}  {item.get('supplier_part_no', ''):<22.22}  {item.get('quantity', ''):>6}  "
-                 f"{'':<24}  {skipped_text(item)}")
+            shown.append((item.get("position", ""), f"  {item.get('position', ''):>3}  {item.get('supplier_part_no', ''):<22.22}  "
+                                                    f"{item.get('quantity', ''):>6}  {'':<24}  {skipped_text(item)}"))
+        if all(str(position).isdigit() for position, _ in shown):
+            shown.sort(key=lambda entry: int(entry[0]))  # stable: lines without a position keep their order
+        for _, text in shown:
+            _say(text)
         for warning in document.doc.get("warnings") or []:
             _say(f"       WARNING: {warning}")
         for note in document.doc.get("notes") or []:

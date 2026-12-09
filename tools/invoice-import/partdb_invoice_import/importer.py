@@ -37,7 +37,7 @@ _FOUR = Decimal("0.0001")
 @dataclass
 class Action:
     doc_no: str
-    line_no: int
+    line_no: int | str  # the position on the document, else the count of its part lines
     row: Row
     kind: str
     part_iri: str | None = None
@@ -155,7 +155,7 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
             key = (row.supplier.casefold(), row.spn.casefold())
             matches = api.orderdetails_for(supplier_iris[row.supplier], row.spn)
             part_iris = sorted({m["part"] if isinstance(m["part"], str) else m["part"]["@id"] for m in matches})
-            action = Action(doc_no=str(doc["invoice_no"]), line_no=line_no, row=row, kind=NEW)
+            action = Action(doc_no=str(doc["invoice_no"]), line_no=row.position or line_no, row=row, kind=NEW)
             if len(part_iris) > 1:
                 action.kind, action.candidates = CONFLICT, part_iris
             elif part_iris:

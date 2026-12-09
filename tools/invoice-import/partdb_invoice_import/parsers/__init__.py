@@ -8,6 +8,7 @@ from typing import Type
 from .conrad import ConradInvoiceParser
 from .digikey import DigiKeyInvoiceParser
 from .elv import ELVInvoiceParser
+from .mouser import MouserInvoiceParser
 from .errors import ParserError
 from .reichelt import ReicheltInvoiceParser
 
@@ -23,6 +24,7 @@ PARSER_REGISTRY = (
     ParserRegistration(supplier=ReicheltInvoiceParser.supplier, parser=ReicheltInvoiceParser),
     ParserRegistration(supplier=DigiKeyInvoiceParser.supplier, parser=DigiKeyInvoiceParser),
     ParserRegistration(supplier=ELVInvoiceParser.supplier, parser=ELVInvoiceParser),
+    ParserRegistration(supplier=MouserInvoiceParser.supplier, parser=MouserInvoiceParser),
 )
 
 

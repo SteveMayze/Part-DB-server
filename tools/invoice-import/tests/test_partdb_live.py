@@ -14,6 +14,7 @@ import pytest
 
 import digikey_fixtures as dx
 import elv_fixtures as ex
+import mouser_fixtures as mx
 import reichelt_fixtures as rx
 from partdb_invoice_import import cli
 
@@ -32,7 +33,8 @@ def numbers():
     return {"doc1": f"I-99{run}1", "doc2": f"I-99{run}2", "spn_a": f"TST {run} 10K", "spn_b": f"TST {run} LED",
             "spn_c": f"TST {run} 1N4148", "location": f"Integrationstest {run}->Kiste 1",
             "dk1": f"77{run}01", "dk2": f"77{run}02", "dk_a": f"TST-{run}-1-ND", "dk_b": f"TST-{run}-2-ND",
-            "dk_c": f"TST-{run}-3-ND", "elv": f"VKTEST{run}01", "elv_a": f"97{run}1", "elv_b": f"97{run}2"}
+            "dk_c": f"TST-{run}-3-ND", "elv": f"VKTEST{run}01", "elv_a": f"97{run}1", "elv_b": f"97{run}2",
+            "mouser": f"88{run}01", "mo_a": f"999-TST{run}C", "mo_b": f"999-TST{run}R"}
 
 
 @pytest.fixture(scope="module")
@@ -84,9 +86,16 @@ def pdfs(numbers, tmp_path_factory):
          ex.line("970003", "ELV Prototypenadapter für Testbauteile", 1, "9,95", more=["PAD9,", "Bausatz"]),
          ex.line("970004", "Steckernetzteil 5V, 2 A", 1, "7,95")],
         invoice_no=numbers["elv"], date="16.01.2030")
-    paths = {name: folder / f"{name}.pdf" for name in ("first", "second", "dk_first", "dk_second", "elv")}
+    # PI5: Mouser, net prices, the MPN from the row below, the category from Mouser's own category text.
+    mouser = mx.make_invoice_pdf(
+        [mx.line(numbers["mo_a"], f"MPN-{numbers['mo_a']}", "Example Corp 50V 0.1uF X7R 0805",
+                 "Kondensator aus mehreren Keramikschichten MLCC - SMD/SMT", 100, "0.021"),
+         mx.line(numbers["mo_b"], f"MPN-{numbers['mo_b']}", "Example Corp General Purpose Chip",
+                 "Dickfilmwiderstände - SMD", 50, "0.012", reference="R1")],
+        invoice_no=numbers["mouser"])
+    paths = {name: folder / f"{name}.pdf" for name in ("first", "second", "dk_first", "dk_second", "elv", "mouser")}
     for name, data in (("first", first), ("second", second), ("dk_first", dk_first), ("dk_second", dk_second),
-                       ("elv", elv)):
+                       ("elv", elv), ("mouser", mouser)):
         paths[name].write_bytes(data)
     return paths
 
@@ -177,6 +186,8 @@ def test_8_elv_skips_kit_and_non_part_and_applies_once(capsys, run_cli, pdfs, nu
     code, out = run_cli(capsys, "plan", pdfs["elv"])
     assert code == 0 and out.count("NEW part") == 2, out
     assert "SKIPPED (kit) ELV Prototypenadapter" in out and "SKIPPED (not a part: Netzteil)" in out
+    rows = [l.split()[0] for l in out.splitlines() if l.startswith("    ") and l.split()[0].isdigit()]
+    assert rows == ["1", "2", "3", "4"]  # the document's positions, in its order (PI5)
     code, out = run_cli(capsys, "apply", pdfs["elv"], "--yes")
     assert code == 0, out
     api = _api()
@@ -187,6 +198,24 @@ def test_8_elv_skips_kit_and_non_part_and_applies_once(capsys, run_cli, pdfs, nu
     prices = [api.get(p) if isinstance(p, str) else p for p in order["pricedetails"]]
     assert [round(float(p["price"]), 4) for p in prices] == [0.1008]  # net: 0,12 / 1.19
     code, out = run_cli(capsys, "apply", pdfs["elv"], "--yes")
+    assert code == 2 and "ALREADY APPLIED" in out
+
+
+
+def test_9_mouser_mpn_category_and_applies_once(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["mouser"])
+    assert code == 0 and out.count("NEW part") == 2 and "Fracht 20.00 (Kosten, kein Teil)." in out, out
+    code, out = run_cli(capsys, "apply", pdfs["mouser"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (resistor,) = _part(api, numbers["mo_b"], "Mouser")
+    assert (resistor["name"], resistor["manufacturer_product_number"]) == (f"MPN-{numbers['mo_b']}",) * 2
+    category = resistor["category"] if isinstance(resistor["category"], str) else resistor["category"]["@id"]
+    assert api.get(category)["full_path"] in ("Passive → Resistors", "Passive->Resistors")
+    (order,) = resistor["orderdetails"]
+    prices = [api.get(p) if isinstance(p, str) else p for p in order["pricedetails"]]
+    assert [round(float(p["price"]), 4) for p in prices] == [0.012]  # net, as printed
+    code, out = run_cli(capsys, "apply", pdfs["mouser"], "--yes")
     assert code == 2 and "ALREADY APPLIED" in out
 
 

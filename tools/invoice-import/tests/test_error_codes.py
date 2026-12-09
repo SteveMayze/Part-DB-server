@@ -27,7 +27,7 @@ def test_no_bare_value_error_is_raised_any_more():
 
 
 def test_every_code_used_in_the_source_is_documented_and_every_documented_code_is_used():
-    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT|DIGIKEY|ELV|FILE|MAPPING|CONFIG)_[A-Z_]+)"', _source()))
+    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT|DIGIKEY|ELV|MOUSER|FILE|MAPPING|CONFIG)_[A-Z_]+)"', _source()))
     assert used - set(CODES) == set()
     assert set(CODES) - used == set()
 
@@ -41,7 +41,7 @@ def test_parser_error_is_a_value_error_and_refuses_unknown_codes():
 @pytest.mark.parametrize(
     "call, code",
     [
-        (lambda: get_parser_for_supplier("Mouser"), "SUPPLIER_UNSUPPORTED"),
+        (lambda: get_parser_for_supplier("Display Visions"), "SUPPLIER_UNSUPPORTED"),
         (lambda: detect_parser_from_text("irgendein Text"), "SUPPLIER_NOT_DETECTED"),
         (lambda: detect_parser_from_text("reichelt elektronik GmbH & Co. KG und Conrad"), "SUPPLIER_AMBIGUOUS"),
         (lambda: parse_decimal("zwölf"), "FORMAT_INVALID_NUMBER"),

@@ -12,6 +12,7 @@ import pytest
 import conrad_fixtures as fx
 import digikey_fixtures as dx
 import elv_fixtures as ex
+import mouser_fixtures as mx
 import reichelt_fixtures as rx
 from partdb_invoice_import.cli import main
 from partdb_invoice_import.csv_export import COLUMNS, Row, part_name, write_csv
@@ -46,6 +47,7 @@ DOCUMENTS = {
     "reichelt-order": reichelt_doc,
     "digikey-d3": lambda: dx.make_invoice_pdf(dx.standard_lines(), layout="D3"),
     "elv-e2": lambda: ex.make_invoice_pdf(ex.standard_lines()),
+    "mouser-m2": lambda: mx.make_invoice_pdf(mx.standard_lines()),
 }
 
 
@@ -120,7 +122,7 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 3 + 4 + 4 + 2  # Conrad A, Conrad B, Reichelt, DigiKey, ELV (kit, power supply out)
+    assert len(_read(out)) == 2 + 3 + 4 + 4 + 2 + 3  # Conrad A, Conrad B, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
 
 
 # --------------------------------------------------------------------------- safety

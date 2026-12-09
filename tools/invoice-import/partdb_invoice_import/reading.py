@@ -10,11 +10,12 @@ from .parsers import detect_parser_from_text
 from .parsers.conrad import ConradInvoiceParser
 from .parsers.digikey import DigiKeyInvoiceParser
 from .parsers.elv import ELVInvoiceParser
+from .parsers.mouser import MouserInvoiceParser
 from .parsers.errors import ParserError
 from .parsers.reichelt import ReicheltInvoiceParser
 
 SUPPLIER_CHOICES = {"conrad": ConradInvoiceParser, "reichelt": ReicheltInvoiceParser, "digikey": DigiKeyInvoiceParser,
-                    "elv": ELVInvoiceParser}
+                    "elv": ELVInvoiceParser, "mouser": MouserInvoiceParser}
 
 
 def _pdf_text(raw: bytes, name: str) -> str:

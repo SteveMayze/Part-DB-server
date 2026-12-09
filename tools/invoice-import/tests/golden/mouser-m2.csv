@@ -1,0 +1,19 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+EXCAP0805X7R104K;Example Corp 50V 0.1uF X7R 0805 / Kondensator aus mehreren Keramikschichten MLCC - SMD/SMT;Passive->Capacitors;0805;;EXCAP0805X7R104K;import:mouser,doc:80000001;1;Lager->Kiste 1;100;Mouser;999-EXCAP0805;0.0210;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Mouser
+- Document: 80000001 (invoice, 2030-01-15)
+- File: mouser-m2.pdf
+- Parser warnings: none"
+EXRES0603-10KR;Example Corp General Purpose Chip / Dickfilmwiderstände - SMD;Passive->Resistors;;;EXRES0603-10KR;import:mouser,doc:80000001;1;Lager->Kiste 1;50;Mouser;999-EXRES0603;0.0120;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Mouser
+- Document: 80000001 (invoice, 2030-01-15)
+- File: mouser-m2.pdf
+- Parser warnings: none"
+EXLEDDRV-1TR;Example Semi 2x2mm White LED Driv / LED-Beleuchtungstreiber;Semiconductors->ICs;;;EXLEDDRV-1TR;import:mouser,doc:80000001;1;Lager->Kiste 1;2;Mouser;999-EXLEDDRV;1.2340;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Mouser
+- Document: 80000001 (invoice, 2030-01-15)
+- File: mouser-m2.pdf
+- Parser warnings: none"

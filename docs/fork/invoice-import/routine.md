@@ -1,6 +1,6 @@
 # Routine: import supplier documents into Part-DB
 
-A checklist for each batch of Conrad invoices, Reichelt order confirmations, DigiKey or ELV invoices. Commands run from the repository
+A checklist for each batch of Conrad invoices, Reichelt order confirmations, DigiKey, ELV or Mouser invoices. Commands run from the repository
 root on the Mac; the screens are those of `https://<server-host>/part-db/`. Background and options:
 [`tools/invoice-import/README.md`](../../../tools/invoice-import/README.md).
 
@@ -14,7 +14,7 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
       output ends with `Successfully installed ...`).
 - [ ] Reichelt provider set up: **Tools -> Info providers**, Reichelt, **Settings**: enabled, and **include VAT
       off**. The tool writes net prices; with VAT on, the provider's prices are 19 % higher than the imported ones.
-- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`, `DigiKey`, `ELV`), storage
+- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`, `DigiKey`, `ELV`, `Mouser`), storage
       locations and the attachment type `Invoice` are created by the tool when missing, with the names from its
       mapping (ADR 0007). Keep the supplier names `Conrad`, `Reichelt` and `DigiKey` exactly: the import and the info
       providers find them by name (`DigiKey` without a hyphen, as Part-DB's DigiKey provider writes it).
@@ -90,7 +90,8 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
      only plans nothing.
    - `NOTE: ...`: for information only, no action needed (a rounding cent, the 2020 VAT rate, an English Reichelt
      confirmation, only the invoice page of a Conrad delivery-note bundle was read, DigiKey shipping costs, a DigiKey
-     line with nothing shipped, an ELV bonus credit, freight or packaging, an ELV line not delivered).
+     line with nothing shipped, an ELV bonus credit, freight or packaging, an ELV line not delivered, Mouser handling, freight or tariff,
+     a Mouser line with a pending quantity).
 
 3. **Apply.** The same command with `apply` instead of `plan`. It shows the plan again and asks; type `yes`.
    Normal output: one line per document line (`created part #..`, `part #.. +N pcs`), `private copy of the PDF
@@ -135,6 +136,9 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    - A red "Transport error" means the server cannot reach the internet: see
      `docs/prompts/GATEWAY-REQUEST-PART-DB.md`, part C.
    - Conrad: no Conrad provider (it needs a business API key); use the MPN row with DigiKey once a part has an MPN.
+   - Mouser: Mouser invoices carry the MPN, so the DigiKey row (search by MPN) finds most parts. Part-DB also has a
+     Mouser provider; it needs a Mouser API key and is not set up (not part of PI5). A Mouser result would add a
+     second Mouser entry with Mouser's price breaks, like DigiKey's (ADR 0008).
    - ELV: no ELV provider in Part-DB. ELV invoices carry no MPN; enrich by hand (the part's **Update part** page with
      a manufacturer part number you know) or leave the part as imported.
 
