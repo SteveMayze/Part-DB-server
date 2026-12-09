@@ -1,0 +1,61 @@
+# Managed by the Part-DB fork (deploy/part-import, `make deploy`). Do not edit by hand: the next deploy overwrites it.
+# A ROOTLESS Quadlet file in the service user's ~/.config/containers/systemd/. Podman turns it into the user service
+# {{ partimport_unit_name }}.service. Nothing secret is in this file: the three secrets are Podman secrets, mounted as
+# files (see [Container]).
+[Unit]
+Description=part-import web app: supplier invoices into Part-DB (rootless Podman Quadlet)
+# Independent of Part-DB on purpose (ADR 0011): no Wants=, After= or Requires= on part-db-web. While Part-DB is down
+# the app stays healthy and shows a banner. Only the gateway network must exist.
+# No limit on start attempts while {{ u01_mount }} is missing (see the guard in [Service]); systemd reads this only in [Unit].
+StartLimitIntervalSec=0
+
+[Container]
+# Built on the server from commit {{ partimport_image_tag }} (`make build`); there is no registry, so never pulled.
+Image={{ partimport_image_repo }}:{{ partimport_image_tag }}
+Pull=never
+ContainerName={{ partimport_container_name }}
+# The gateway's proxy reaches the app as {{ partimport_container_name }}:{{ partimport_port }}, and the app reaches
+# Part-DB as part-db-web:80, both on this network. NO published port; not on the db network.
+Network={{ gateway_network_unit }}
+# Secrets as files readable only by the app's user (uid 10001 inside the image); never in an Environment= line.
+Secret={{ partimport_token_secret }},type=mount,target=/run/secrets/partdb-token,uid=10001,gid=10001,mode=0400
+Secret={{ partimport_password_secret }},type=mount,target=/run/secrets/password-hash,uid=10001,gid=10001,mode=0400
+Secret={{ partimport_key_secret }},type=mount,target=/run/secrets/secret-key,uid=10001,gid=10001,mode=0400
+# The owner's mapping (or an empty one: the defaults), read-only.
+Volume={{ partimport_apps_dir }}/mapping.yaml:/config/mapping.yaml:ro
+Environment=PART_IMPORT_PARTDB_URL={{ partimport_partdb_url }}
+Environment=PART_IMPORT_PARTDB_PUBLIC_URL={{ partimport_partdb_public_url }}
+Environment=PART_IMPORT_PREFIX={{ partimport_prefix }}
+Environment=PART_IMPORT_TOKEN_FILE=/run/secrets/partdb-token
+Environment=PART_IMPORT_PASSWORD_HASH_FILE=/run/secrets/password-hash
+Environment=PART_IMPORT_SECRET_KEY_FILE=/run/secrets/secret-key
+Environment=PART_IMPORT_MAPPING_FILE=/config/mapping.yaml
+Environment=PART_IMPORT_UPLOAD_DIR=/uploads
+# Read-only image files. Writable: only the upload memory folder below and Podman's own small /tmp, /run, /var/tmp
+# memory folders (ReadOnlyTmpfs, on by default). Uploads never reach a disk and are gone at each restart.
+ReadOnly=true
+Tmpfs=/uploads:rw,mode=0700,U,size={{ partimport_uploads_size }}
+NoNewPrivileges=true
+# A Python web server on port {{ partimport_port }} (above 1024) needs no capability at all (proven in PI7).
+DropCapability=ALL
+PodmanArgs=--memory={{ partimport_memory_limit }} --pids-limit={{ partimport_pids_limit }}
+# /healthz answers while the app runs, also when Part-DB is down. No quotes in this line: Quadlet re-quotes them.
+HealthCmd=python -m partdb_invoice_import.web.health
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=20s
+# After HealthRetries failures in a row: kill the container; systemd then restarts the service (Restart=on-failure).
+HealthOnFailure=kill
+
+[Service]
+# The mount guard: never start while {{ u01_mount }} (with the mapping file) is not mounted; retried every 10 s.
+ExecStartPre=/usr/bin/mountpoint -q {{ u01_mount }}
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=120
+TimeoutStopSec=30
+
+[Install]
+# What a user's systemd starts at boot (linger is on for the service user).
+WantedBy=default.target

@@ -198,6 +198,9 @@ Rules:
   the document position, the summary a `skipped` column. See ADR 0016.
 - 2026-12-09: PI5 acceptance met (owner's real Mouser apply: 6 parts); the owner enabled Part-DB's Mouser info
   provider (enrichment works, datasheet link included). See ADR 0016, addendum.
+- 2026-12-09: PI6 acceptance met (owner used the web app on the Mac with a real Reichelt document). Deployment design
+  of part-import (PI7): image built on the server from a commit, Python slim base pinned by digest, locked package
+  versions, read-only, no capabilities, user 10001, secrets as files, independent of Part-DB. See ADR 0017.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -206,5 +209,5 @@ Rules:
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
-- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI5 done and
-  applied on the server 2026-12-09; PI6 web app on the Mac in review).
+- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI6 done; PI0-PI5
+  applied on the server 2026-12-09; PI7 deployment files, dry runs only, in review).

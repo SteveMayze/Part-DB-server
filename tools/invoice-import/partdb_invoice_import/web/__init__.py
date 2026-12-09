@@ -85,6 +85,11 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
     # pdfminer logs document text (numbers, names, prices) at debug level: never let it reach the logs
     for noisy in ("pdfminer", "pdfplumber"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    if not log.handlers:  # the app's own lines (counts and outcomes only) to stderr, so to the journal
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("part-import %(levelname)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
     app = Flask(__name__)
     app.config.update(
         SECRET_KEY=settings.secret_key,

@@ -1,0 +1,86 @@
+---
+# Go back to the previously deployed image. Run: make -C deploy/part-import rollback   (asks you to type ROLLBACK)
+# The app keeps no data, so a rollback only installs the unit with the previous image and restarts it. The previous
+# image must still be on the server (`make build` never deletes images; `podman image prune` would).
+- name: Roll back the part-import web app to the previous image
+  hosts: partdb
+  gather_facts: true
+  gather_subset: [min]
+  vars:
+    unit_file: "{{ ansible_facts.user_dir }}/.config/containers/systemd/{{ partimport_unit_name }}.container"
+    service: "{{ partimport_unit_name }}.service"
+  tasks:
+    - name: Require the typed confirmation
+      ansible.builtin.assert:
+        that: confirm | default('') == 'ROLLBACK'
+        fail_msg: Run it through `make -C deploy/part-import rollback`, which asks you to type ROLLBACK. Nothing was changed.
+        quiet: true
+
+    - name: Read what is deployed
+      ansible.builtin.slurp:
+        src: "{{ partimport_apps_dir }}/DEPLOYED"
+      register: deployed_file
+
+    - name: Parse it
+      ansible.builtin.set_fact:
+        deployed: "{{ deployed_file.content | b64decode | from_yaml }}"
+
+    - name: Refuse when there is no previous version
+      ansible.builtin.assert:
+        that: deployed.previous_tag | default('') is match('^[0-9a-f]{12}$')
+        fail_msg: No previous version is recorded in {{ partimport_apps_dir }}/DEPLOYED, so there is nothing to roll back to.
+        quiet: true
+
+    - name: Refuse when the previous image is no longer on the server
+      ansible.builtin.command: podman image exists {{ partimport_image_repo }}:{{ deployed.previous_tag }}
+      changed_when: false
+
+    - name: Use the previous image for the unit
+      ansible.builtin.set_fact:
+        partimport_image_tag: "{{ deployed.previous_tag }}"
+
+    - name: Install the unit with the previous image (the replaced file is kept next to it, ending in ~)
+      ansible.builtin.template:
+        src: templates/part-import-web.container.j2
+        dest: "{{ unit_file }}"
+        mode: "0644"
+        backup: true
+
+    - name: Let systemd re-read the units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        scope: user
+
+    - name: Restart with the previous image
+      ansible.builtin.systemd_service:
+        name: "{{ service }}"
+        state: restarted
+        scope: user
+
+    - name: Wait until the health check passes
+      ansible.builtin.command: podman healthcheck run {{ partimport_container_name }}
+      register: health
+      until: health.rc == 0
+      retries: "{{ (partimport_health_wait_seconds | int / 5) | int }}"
+      delay: 5
+      changed_when: false
+
+    - name: Note the image ID
+      ansible.builtin.command: podman image inspect --format '{{ '{{' }}.Id{{ '}}' }}' {{ partimport_image_repo }}:{{ deployed.previous_tag }}
+      register: image_id
+      changed_when: false
+
+    - name: Record the rollback
+      ansible.builtin.copy:
+        dest: "{{ partimport_apps_dir }}/DEPLOYED"
+        mode: "0640"
+        content: |
+          # Written by deploy/part-import/rollback.yml. Read by status and rollback.
+          image_tag: {{ deployed.previous_tag }}
+          image_id: {{ image_id.stdout }}
+          previous_tag: {{ deployed.image_tag }}
+          mapping: {{ deployed.mapping | default('unknown') }}
+
+    - name: Done
+      ansible.builtin.debug:
+        msg: "Rolled back to {{ deployed.previous_tag }}; the app is healthy. The next `make deploy` installs the current commit again."
