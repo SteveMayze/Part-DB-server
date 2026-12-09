@@ -11,6 +11,7 @@ suppliers:
   Reichelt: Reichelt
   DigiKey: DigiKey                # as Part-DB's DigiKey info provider names it (ADR 0012)
   ELV: ELV                        # no info provider for ELV in Part-DB
+  Mouser: Mouser                  # as Part-DB's Mouser info provider names it (ADR 0012)
 
 # Part type found in the description (parsers/describe.py) -> Part-DB category path ("->" separates the levels).
 # Matching ignores upper/lower case.
@@ -90,6 +91,25 @@ skip_keywords:
     - ABO_                  # magazine subscription (article number)
 
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
+# The supplier's own category text -> category, checked before everything above, per supplier; the first word of the
+# list found in the text wins (ignoring upper/lower case, also inside longer words). Mouser prints its German category
+# after the last " / " of the description ("Dickfilmwiderstände - SMD", "LED-Beleuchtungstreiber"); without this an
+# LED driver would land in LEDs. A list in the local mapping replaces the default list of that supplier. PI5 (ADR 0016).
+supplier_categories:
+  Mouser:
+    Treiber: Semiconductors->ICs            # LED-Beleuchtungstreiber, Gate-Treiber: before LED
+    Mikrocontroller: Semiconductors->ICs
+    Spannungsregler: Semiconductors->ICs    # Schaltspannungsregler, LDO-Spannungsregler
+    Widerst: Passive->Resistors             # Dickfilmwiderstände, Widerstand
+    Kondensator: Passive->Capacitors
+    Induktivit: Passive->Inductors          # Leistungsinduktivitäten
+    Dioden: Semiconductors->Diodes
+    Transistor: Semiconductors->Transistors
+    LED: Optoelectronics->LEDs
+    Stecker: Connectors->Other              # USB-Stecker
+    Anschlüsse: Connectors->Other           # XLR-Anschlüsse
+    Entwicklungsboards: Development Boards
+
 fallback_category: Unsorted
 
 # Footprints: the package found in the description, upper case with a hyphen before the number (SOT23 -> SOT-23).

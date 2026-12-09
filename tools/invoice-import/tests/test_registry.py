@@ -7,13 +7,13 @@ from test_conrad_layout_a import LAYOUT_A_TEXT
 
 
 def test_registry_has_every_supplier():
-    assert [r.supplier for r in PARSER_REGISTRY] == ["Conrad Electronic SE", "Reichelt", "DigiKey", "ELV"]
+    assert [r.supplier for r in PARSER_REGISTRY] == ["Conrad Electronic SE", "Reichelt", "DigiKey", "ELV", "Mouser"]
 
 
 def test_lookup_by_name_ignores_case_and_spaces():
     assert get_parser_for_supplier("  reichelt ").supplier == "Reichelt"
     with pytest.raises(ValueError, match="Nicht unterstützter Lieferant"):
-        get_parser_for_supplier("Mouser")
+        get_parser_for_supplier("Display Visions")
 
 
 def test_detection_from_text():

@@ -162,3 +162,16 @@ def test_csv_reports_skipped_lines_and_leaves_them_out(tmp_path, capsys):
     assert "SKIPPED (kit) ELV Prototypenadapter" in text and "SKIPPED (not a part: Netzteil) Steckernetzteil" in text
     body = out.read_text(encoding="utf-8")
     assert "900101" in body and "900103" not in body and "900104" not in body
+
+
+def test_summary_counts_skipped_lines():
+    """PI5: the summary shows how many lines were skipped, so "lines net" far below "doc net" is explained."""
+    from partdb_invoice_import.cli import _summary
+    from partdb_invoice_import.csv_export import apply_skip_list
+    from partdb_invoice_import.mapping import load_mapping
+    mapping = load_mapping()
+    doc = apply_skip_list(parse(ex.make_invoice_pdf(ex.standard_lines())), mapping)
+    doc["file_name"] = "e.pdf"
+    header, _, row = _summary([doc], mapping)
+    assert header.split()[4:6] == ["lines", "skipped"]
+    assert row.split()[4:6] == ["2", "2"]  # 2 part lines; the kit and the power supply skipped

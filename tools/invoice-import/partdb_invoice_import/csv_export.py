@@ -39,6 +39,7 @@ class Row:
     notes: list[str]
     document_date: Any = None
     documents: list[str] = field(default_factory=list)
+    position: str = ""  # the line's position on the document (not a CSV column), for plan and apply output
 
     def cells(self) -> dict[str, str]:
         return {
@@ -129,7 +130,8 @@ def rows_for_document(doc: dict[str, Any], mapping: Mapping, location: str = "")
                 spn=line["supplier_part_no"],
                 name=part_name(line, suggestion, footprint),
                 description=line.get("description") or "",
-                category=mapping.category(suggestion.get("part_type") or "", description),
+                category=(mapping.supplier_category(doc["supplier"], line.get("supplier_category") or "")
+                          or mapping.category(suggestion.get("part_type") or "", description)),
                 footprint=footprint,
                 mpn=(line.get("mf_part_no") or "").strip(),
                 amount=int(line["quantity"]),
@@ -139,6 +141,7 @@ def rows_for_document(doc: dict[str, Any], mapping: Mapping, location: str = "")
                 notes=[notes],
                 document_date=doc.get("invoice_date"),
                 documents=[doc["invoice_no"]],
+                position=str(line.get("position") or ""),
             )
         )
     return rows

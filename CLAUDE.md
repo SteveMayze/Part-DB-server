@@ -193,6 +193,9 @@ Rules:
 - 2026-12-09: ELV invoices (PI4): lines that are no components are left out by a per-supplier skip list in the
   mapping (`skip_keywords`, default for ELV only), shown as `SKIPPED`; kits skipped as before; E1 is mostly net, E2
   gross. See ADR 0015.
+- 2026-12-09: PI4 acceptance met (owner's real ELV apply: 8 parts, kits and non-parts skipped). Mouser invoices
+  (PI5): MPN written, manufacturer not; Mouser's own category decides first (`supplier_categories`); plan lines show
+  the document position, the summary a `skipped` column. See ADR 0016.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -201,5 +204,5 @@ Rules:
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
-- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI3 done and
-  applied on the server 2026-12-09; PI4 ELV in review).
+- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI4 done and
+  applied on the server 2026-12-09; PI5 Mouser in review).

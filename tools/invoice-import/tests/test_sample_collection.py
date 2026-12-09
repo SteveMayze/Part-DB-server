@@ -35,7 +35,8 @@ def test_no_folder_means_no_samples(tmp_path):
 def test_folder_name_maps_to_the_registered_supplier():
     assert _registered_supplier_for("Conrad") == "Conrad Electronic SE"
     assert _registered_supplier_for("reichelt") == "Reichelt"
-    assert _registered_supplier_for("Mouser") is None
+    assert _registered_supplier_for("mouser") == "Mouser"
+    assert _registered_supplier_for("Display Visions") is None
     assert _registered_supplier_for("Electronic") is None
 
 

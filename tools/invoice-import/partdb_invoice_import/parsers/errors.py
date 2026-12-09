@@ -89,6 +89,19 @@ CODES: dict[str, str] = {
     "ELV_CHECK_A": "Line totals + charges do not add up to the invoice's net total (net invoices) or final amount (gross invoices).",
     "ELV_CHECK_B": "Quantity x unit price - discount does not match the line total.",
     "ELV_CHECK_C": "Net total + VAT does not match the final amount, or the VAT does not match its rate.",
+    # Mouser errors
+    "MOUSER_NOT_MOUSER": "The document is not from Mouser.",
+    "MOUSER_UNSUPPORTED_DOCUMENT_TYPE": "Mouser document is not an original invoice (credit notes are not read).",
+    "MOUSER_FOREIGN_CURRENCY": "The Mouser invoice is not in EUR.",
+    "MOUSER_NO_DOCUMENT_NUMBER": "Mouser invoice number and date not found.",
+    "MOUSER_NO_LINES": "No lines could be read from the Mouser invoice.",
+    "MOUSER_LINE_UNREADABLE": "The manufacturer part number row of a Mouser line was not found.",
+    "MOUSER_NO_TOTALS": "The totals of the Mouser invoice (merchandise ... prepaid) were not found.",
+    "MOUSER_UNSUPPORTED_VAT": "The VAT rate is neither 19% nor 7% (16% or 5% only for invoices dated July to December 2020).",
+    # Mouser warnings (self checks)
+    "MOUSER_CHECK_A": "Line prices do not add up to the merchandise total.",
+    "MOUSER_CHECK_B": "Quantity x unit price does not match the extended price.",
+    "MOUSER_CHECK_C": "Merchandise + handling + freight + tariff + VAT does not match the amount prepaid.",
     # DigiKey warnings (self checks)
     "DIGIKEY_CHECK_A": "Line amounts + shipping do not add up to the subtotal.",
     "DIGIKEY_CHECK_B": "Quantity x unit price does not match the line amount.",
