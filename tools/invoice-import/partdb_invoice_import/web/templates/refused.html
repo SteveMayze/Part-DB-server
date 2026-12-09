@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Refused{% endblock %}
+{% block main %}
+<h1>Refused: nothing was planned</h1>
+{% if failed %}
+<p>{{ failed | length }} file(s) could not be read:</p>
+<ul>{% for name, code, explanation, message in failed %}
+  <li><strong>{{ name }}</strong>: <code>{{ code }}</code>{% if explanation %}: {{ explanation }}{% endif %}<br><small>{{ message }}</small></li>
+{% endfor %}</ul>
+<p class="hint">Typical causes: a credit note or order confirmation instead of an invoice, a scanned PDF without text,
+the wrong supplier chosen.</p>
+{% else %}
+<p class="error">{{ text }}</p>
+{% endif %}
+<p><a href="{{ url_for('upload') }}">Upload again</a></p>
+{% endblock %}

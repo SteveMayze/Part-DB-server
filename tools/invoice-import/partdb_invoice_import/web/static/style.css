@@ -1,0 +1,33 @@
+:root { --fg: #1d1d1f; --muted: #5f6368; --line: #d9d9de; --accent: #1f5fbf; --bad: #b3261e; --warn: #8a5a00; --bg: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #ececf1; --muted: #a0a4ab; --line: #3a3b40; --accent: #8ab4f8; --bad: #f28b82; --warn: #fdd663; --bg: #18191c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+header { display: flex; justify-content: space-between; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 600; color: var(--fg); text-decoration: none; }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.1rem; margin-top: 1.6rem; }
+small, .hint { color: var(--muted); }
+a { color: var(--accent); }
+.stack { display: grid; gap: .9rem; max-width: 32rem; }
+.stack label { display: grid; gap: .3rem; }
+input[type=text], input[type=password], select { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+button { font: inherit; padding: .55rem 1rem; border: 0; border-radius: 6px; background: var(--accent); color: var(--bg); cursor: pointer; }
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button.link { background: none; color: var(--accent); padding: 0; }
+form.inline { display: inline-block; margin: .5rem .5rem .5rem 0; }
+.banner { margin: 0; padding: .6rem 1rem; background: var(--warn); color: var(--bg); }
+.error { color: var(--bad); font-weight: 600; }
+.warning { color: var(--warn); font-weight: 600; }
+.note { color: var(--muted); margin: .2rem 0; }
+.tag.bad { color: var(--bad); font-size: .9rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; font-size: .92rem; }
+th, td { padding: .3rem .6rem; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+td:last-child { white-space: normal; }
+.num { text-align: right; }
+tr.kind-skipped td { color: var(--muted); }
+tr.kind-conflict td { color: var(--bad); }
+pre { white-space: pre-wrap; font-size: .85rem; }
+.columns { columns: 12rem; }

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Plan{% endblock %}
+{% block main %}
+<h1>Plan</h1>
+{% if note %}<p class="error">{{ note }}</p>{% endif %}
+<p>Dry run: nothing has been written. Check it against the paper document.</p>
+<div class="scroll"><table class="summary">
+  <thead><tr>{% for h in header %}<th{% if loop.index0 in numeric %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for row in summary %}<tr>{% for c in row %}<td{% if loop.index0 in numeric %} class="num"{% endif %}>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% for d in documents %}
+<h2>{{ d.doc_no }} <small>({{ d.file }})</small>{% if d.already %} <span class="tag bad">ALREADY APPLIED ({{ d.already }} part(s) carry doc:{{ d.doc_no }})</span>{% endif %}</h2>
+<div class="scroll"><table class="lines">
+  <thead><tr><th class="num">line</th><th>supplier part no.</th><th class="num">amount</th><th>price</th><th>what apply does</th></tr></thead>
+  <tbody>{% for l in d.lines %}
+    <tr class="kind-{{ l.kind | lower }}"><td class="num">{{ l.position }}</td><td>{{ l.spn }}</td><td class="num">{{ l.amount }}</td><td>{{ l.price }}</td><td>{{ l.what }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% for w in d.warnings %}<p class="warning">WARNING: {{ w }}</p>{% endfor %}
+{% for n in d.notes %}<p class="note">NOTE: {{ n }}</p>{% endfor %}
+{% endfor %}
+{% if create %}<p>Will be created: {{ create | join("; ") }}</p>{% endif %}
+{% if problems %}
+<p class="error">Apply would be refused: {{ problems | join("; ") }}.</p>
+{% else %}
+<form method="post" action="{{ url_for('apply') }}" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="plan" value="{{ fingerprint }}">
+  <button type="submit">Apply this plan to Part-DB</button>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('cancel') }}" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <button type="submit" class="secondary">Cancel</button>
+</form>
+<p class="hint">Back up first if you have not: <code>make -C deploy/podman backup-now</code>.</p>
+{% endblock %}

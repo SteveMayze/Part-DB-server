@@ -10,17 +10,17 @@ from __future__ import annotations
 
 import argparse
 import sys
-from decimal import Decimal
 from pathlib import Path
 
 from . import __version__
 from .api import ApiError, PartDB, urllib_transport
 from .config import DEFAULT_CONFIG, load_settings
 from .csv_export import apply_skip_list, merge_same_spn, rows_for_document, skipped_text, write_csv
-from .importer import CONFLICT, apply_plan, make_plan
+from .importer import apply_plan, make_plan
 from .mapping import load_mapping
 from .parsers.errors import CODES, ParserError
 from .reading import SUPPLIER_CHOICES, read_document
+from .report import SUMMARY_HEADER, SUMMARY_NUMERIC, apply_problems, plan_lines, summary_table
 
 EXIT_OK, EXIT_REFUSED = 0, 2
 
@@ -29,28 +29,13 @@ def _say(*parts: str) -> None:
     print(*parts, file=sys.stderr)
 
 
-def _money(value) -> str:
-    return "-" if value is None else f"{Decimal(value):.2f}"
-
-
 def _summary(docs: list[dict], mapping) -> list[str]:
-    header = ("file", "supplier", "document", "date", "lines", "skipped", "quantity", "lines net", "doc net", "doc gross",
-              "warnings")
-    table = [header]
-    for doc in docs:
-        lines_net = sum((Decimal(l["unit_price"]) * l["quantity"] for l in doc["lines"]), Decimal("0"))
-        date = doc.get("invoice_date")
-        table.append((
-            doc["file_name"], mapping.supplier(doc["supplier"]), str(doc["invoice_no"]), date.isoformat() if date else "-",
-            str(len(doc["lines"])), str(len(doc.get("skipped") or [])), str(sum(l["quantity"] for l in doc["lines"])),
-            _money(lines_net),
-            _money(doc.get("net_total")), _money(doc.get("gross_total")), str(len(doc.get("warnings") or [])),
-        ))
-    widths = [max(len(r[i]) for r in table) for i in range(len(header))]
-    numeric = {4, 5, 6, 7, 8, 9, 10}
+    table = [SUMMARY_HEADER, *summary_table(docs, mapping)]
+    widths = [max(len(r[i]) for r in table) for i in range(len(SUMMARY_HEADER))]
     out = []
     for n, r in enumerate(table):
-        out.append("  ".join(c.rjust(w) if i in numeric else c.ljust(w) for i, (c, w) in enumerate(zip(r, widths))).rstrip())
+        out.append("  ".join(c.rjust(w) if i in SUMMARY_NUMERIC else c.ljust(w)
+                             for i, (c, w) in enumerate(zip(r, widths))).rstrip())
         if n == 0:
             out.append("  ".join("-" * w for w in widths))
     return out
@@ -141,23 +126,8 @@ def _print_plan(plan, mapping) -> None:
         flag = f"   ALREADY APPLIED ({len(document.already_applied)} part(s) carry doc:{document.doc_no})" \
             if document.already_applied else ""
         _say(f"{document.doc_no} ({document.pdf.name}){flag}")
-        shown = []  # (position, text): part lines and skipped lines in the order of the document
-        for a in document.actions:
-            price = f"{a.row.price:.4f}"
-            if a.kind not in ("NEW", "DONE", "REPAIR") and a.kind != CONFLICT:
-                if a.keep_price:  # supplier entry from enrichment: its prices stay (ADR 0008, 0014)
-                    price = f"{price} (price kept)"
-                else:
-                    price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
-                        else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
-            shown.append((a.line_no, f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}"))
-        for item in document.doc.get("skipped") or []:
-            shown.append((item.get("position", ""), f"  {item.get('position', ''):>3}  {item.get('supplier_part_no', ''):<22.22}  "
-                                                    f"{item.get('quantity', ''):>6}  {'':<24}  {skipped_text(item)}"))
-        if all(str(position).isdigit() for position, _ in shown):
-            shown.sort(key=lambda entry: int(entry[0]))  # stable: lines without a position keep their order
-        for _, text in shown:
-            _say(text)
+        for line in plan_lines(document):
+            _say(f"  {line.position:>3}  {line.spn:<22.22}  {line.amount:>6}  {line.price:<24}  {line.what}")
         for warning in document.doc.get("warnings") or []:
             _say(f"       WARNING: {warning}")
         for note in document.doc.get("notes") or []:
@@ -194,12 +164,7 @@ def _api_command(args: argparse.Namespace, execute: bool) -> int:
         return EXIT_REFUSED
     _print_plan(plan, mapping)
     _say("")
-    problems = []
-    if plan.conflicts:
-        problems.append(f"{len(plan.conflicts)} CONFLICT line(s): merge or fix those parts in Part-DB first")
-    if plan.already_applied and not args.force:
-        problems.append("document(s) already applied: " + ", ".join(d.doc_no for d in plan.already_applied)
-                        + " (use --force only if the earlier apply stopped half-way)")
+    problems = apply_problems(plan, force=args.force)
     if not execute:
         _say("Dry run: nothing was written." + (" Apply would be refused: " + "; ".join(problems) + "." if problems else
              " To apply, run the same command with 'apply' instead of 'plan'."))

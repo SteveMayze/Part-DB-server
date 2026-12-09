@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ "Applied" if ok else "Stopped" }}{% endblock %}
+{% block main %}
+{% if ok %}
+<h1>Done: {{ parts | length }} part(s) written</h1>
+<p>New parts are marked "Needs review". Next: enrich them in Part-DB (routine, step 5).</p>
+<h2>Parts by document</h2>
+<ul>{% for tag, link in tags %}<li><a href="{{ link }}">{{ tag }}</a></li>{% endfor %}</ul>
+<h2>Parts</h2>
+<ul class="columns">{% for ident, link in parts %}<li><a href="{{ link }}">part #{{ ident }}</a></li>{% endfor %}</ul>
+{% else %}
+<h1>Stopped</h1>
+<p class="error">Part-DB answered: {{ error }}</p>
+<p>Part of the plan may already be written. Find it by the tag doc:&lt;number&gt; (routine, "Undo"), or apply again
+with the command line and <code>--force</code>.</p>
+{% endif %}
+<details><summary>What was done</summary><pre>{{ said | join("\n") }}</pre></details>
+<p><a href="{{ url_for('upload') }}">Upload more documents</a></p>
+{% endblock %}

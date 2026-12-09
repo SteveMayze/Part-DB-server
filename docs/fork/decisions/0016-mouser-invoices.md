@@ -50,3 +50,12 @@ showed their document position, and the summary did not explain why "lines net" 
   category (8 capacitors, 5 ICs, 3 connectors, 2 resistors, 1 inductor, 1 development board); 1 (an XBee radio
   module) stays in `Unsorted`.
 - A new supplier that prints its own categories needs only a list in `supplier_categories`.
+
+## Addendum 2026-12-09 (owner, after PI5)
+
+- PI5 acceptance met: the owner applied one real Mouser invoice on the server (6 new parts with categories, freight
+  as a note, no warning).
+- The owner **enabled Part-DB's Mouser info provider** (with a Mouser API key, set in Part-DB by the owner). A part
+  from the invoice was enriched by it, with a working datasheet link. The rejected option "Setting up Part-DB's
+  Mouser info provider" above is therefore done by the owner; the tool is unchanged (the MPN is still written, so
+  DigiKey can find Mouser parts too).

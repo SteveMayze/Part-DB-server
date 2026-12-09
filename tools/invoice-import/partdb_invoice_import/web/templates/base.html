@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Part import{% endblock %} · Part import</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <a class="brand" href="{{ url_for('upload') }}">Part import</a>
+  {% if logged_in %}
+  <form method="post" action="{{ url_for('logout') }}" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button type="submit" class="link">Log out</button>
+  </form>
+  {% endif %}
+</header>
+{% if logged_in and partdb_ok is defined and not partdb_ok %}
+<p class="banner">{{ partdb_message }} Plan and apply will work again once it answers.</p>
+{% endif %}
+<main>
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

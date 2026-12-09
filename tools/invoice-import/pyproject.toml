@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "partdb-invoice-import"
 version = "0.1.0"
-description = "Turns supplier PDFs (Conrad invoices, Reichelt order confirmations) into data for Part-DB."
+description = "Turns supplier documents (Conrad, Reichelt, DigiKey, ELV, Mouser) into data for Part-DB, also as a web app."
 readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11"
@@ -16,12 +16,13 @@ partdb-invoice-import = "partdb_invoice_import.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "reportlab>=4"]
+web = ["flask>=3.1,<4", "gunicorn>=23,<24"]  # the part-import web app (PI6, ADR 0011)
 
 [tool.setuptools.packages.find]
 include = ["partdb_invoice_import*"]
 
 [tool.setuptools.package-data]
-partdb_invoice_import = ["mappings/*.yaml"]
+partdb_invoice_import = ["mappings/*.yaml", "web/templates/*.html", "web/static/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
