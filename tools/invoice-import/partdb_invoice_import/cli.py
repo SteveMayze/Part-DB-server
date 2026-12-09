@@ -1,6 +1,6 @@
 """partdb-invoice-import: supplier PDFs -> Part-DB.
 
-    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt|digikey] [--location "Shelf->Box 3"]
+    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt|digikey|elv] [--location "Shelf->Box 3"]
                               [--category-map map.yaml] [--out import.csv] [--delimiter ";"] [--merge-same-spn] [--force]
     partdb-invoice-import plan <pdf>... [--location ...] [--supplier ...] [--category-map ...] [--config ...]
     partdb-invoice-import apply <pdf>... [same options] [--yes] [--force]
@@ -16,7 +16,7 @@ from pathlib import Path
 from . import __version__
 from .api import ApiError, PartDB, urllib_transport
 from .config import DEFAULT_CONFIG, load_settings
-from .csv_export import merge_same_spn, rows_for_document, write_csv
+from .csv_export import apply_skip_list, merge_same_spn, rows_for_document, skipped_text, write_csv
 from .importer import CONFLICT, apply_plan, make_plan
 from .mapping import load_mapping
 from .parsers.errors import CODES, ParserError
@@ -81,6 +81,7 @@ def cmd_csv(args: argparse.Namespace) -> int:
             _say(f"      ({CODES.get(exc.code, '')})")
         return EXIT_REFUSED
 
+    docs = [apply_skip_list(doc, mapping) for doc in docs]
     rows = [row for doc in docs for row in rows_for_document(doc, mapping, location=args.location)]
     before = len(rows)
     if args.merge_same_spn:
@@ -95,6 +96,12 @@ def cmd_csv(args: argparse.Namespace) -> int:
         _say(f"WARNINGS ({len(warned)}): the CSV is written, and each warning is also in the notes of its parts. Check these:")
         for name, warning in warned:
             _say(f"  {name}: {warning}")
+        _say("")
+    skipped = [(doc["file_name"], item) for doc in docs for item in (doc.get("skipped") or [])]
+    if skipped:
+        _say(f"SKIPPED ({len(skipped)}): lines that are no parts, not in the CSV (counted in the totals check):")
+        for name, item in skipped:
+            _say(f"  {name}: line {item.get('position', '?')} {item.get('supplier_part_no', '')}: {skipped_text(item)}")
         _say("")
     noted = [(doc["file_name"], n) for doc in docs for n in (doc.get("notes") or [])]
     if noted:
@@ -141,6 +148,9 @@ def _print_plan(plan, mapping) -> None:
                     price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
                         else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
             _say(f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}")
+        for item in document.doc.get("skipped") or []:
+            _say(f"  {item.get('position', ''):>3}  {item.get('supplier_part_no', ''):<22.22}  {item.get('quantity', ''):>6}  "
+                 f"{'':<24}  {skipped_text(item)}")
         for warning in document.doc.get("warnings") or []:
             _say(f"       WARNING: {warning}")
         for note in document.doc.get("notes") or []:
@@ -163,6 +173,7 @@ def _api_command(args: argparse.Namespace, execute: bool) -> int:
         for name, exc in failed:
             _say(f"  {name}: {exc.code}: {exc}")
         return EXIT_REFUSED
+    docs = [(apply_skip_list(doc, mapping), pdf) for doc, pdf in docs]
     numbers = [str(d["invoice_no"]) for d, _ in docs]
     if len(set(numbers)) != len(numbers):
         _say("REFUSED: the same document was given twice.")

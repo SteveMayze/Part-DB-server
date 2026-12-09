@@ -75,6 +75,20 @@ CODES: dict[str, str] = {
     "DIGIKEY_NO_LINES": "No lines with a shipped quantity could be read from the DigiKey invoice.",
     "DIGIKEY_NO_TOTALS": "Subtotal, VAT or total of the DigiKey invoice not found.",
     "DIGIKEY_UNSUPPORTED_VAT": "The VAT rate is neither 19% nor 7% (16% or 5% only for invoices dated July to December 2020).",
+    # ELV errors
+    "ELV_NOT_ELV": "The document is not from ELV.",
+    "ELV_UNSUPPORTED_DOCUMENT_TYPE": "ELV document is not an invoice (\"Rechnung\"); order e-mails, confirmations and credit notes are not read.",
+    "ELV_FOREIGN_CURRENCY": "The ELV invoice is not in EUR.",
+    "ELV_NO_DOCUMENT_NUMBER": "ELV invoice number not found.",
+    "ELV_NO_DOCUMENT_DATE": "ELV invoice date not found.",
+    "ELV_NO_LINES": "No lines could be read from the ELV invoice.",
+    "ELV_LINE_UNREADABLE": "Quantity or price of an ELV line could not be read.",
+    "ELV_NO_TOTALS": "The totals of the ELV invoice were not found.",
+    "ELV_UNSUPPORTED_VAT": "The VAT rate is not supported, or a gross-price invoice has more than one rate (net price per line unknown).",
+    # ELV warnings (self checks)
+    "ELV_CHECK_A": "Line totals + charges do not add up to the invoice's net total (net invoices) or final amount (gross invoices).",
+    "ELV_CHECK_B": "Quantity x unit price - discount does not match the line total.",
+    "ELV_CHECK_C": "Net total + VAT does not match the final amount, or the VAT does not match its rate.",
     # DigiKey warnings (self checks)
     "DIGIKEY_CHECK_A": "Line amounts + shipping do not add up to the subtotal.",
     "DIGIKEY_CHECK_B": "Quantity x unit price does not match the line amount.",

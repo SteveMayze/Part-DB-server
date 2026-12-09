@@ -1,0 +1,13 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+100nF Kondensator;Keramikkondensator 100nF 50V;Passive->Capacitors;;;;import:elv,doc:VKTEST0000001;1;Lager->Kiste 1;20;ELV;900101;0.1008;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: ELV
+- Document: VKTEST0000001 (invoice, 2030-01-15)
+- File: elv-e2.pdf
+- Parser warnings: none"
+Transistor BC547C TO-92;Transistor BC547C TO-92;Semiconductors->Transistors;TO-92;;;import:elv,doc:VKTEST0000001;1;Lager->Kiste 1;10;ELV;900102;0.2101;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: ELV
+- Document: VKTEST0000001 (invoice, 2030-01-15)
+- File: elv-e2.pdf
+- Parser warnings: none"

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import pytest
 
 import digikey_fixtures as dx
+import elv_fixtures as ex
 import reichelt_fixtures as rx
 from partdb_invoice_import import cli
 
@@ -31,7 +32,7 @@ def numbers():
     return {"doc1": f"I-99{run}1", "doc2": f"I-99{run}2", "spn_a": f"TST {run} 10K", "spn_b": f"TST {run} LED",
             "spn_c": f"TST {run} 1N4148", "location": f"Integrationstest {run}->Kiste 1",
             "dk1": f"77{run}01", "dk2": f"77{run}02", "dk_a": f"TST-{run}-1-ND", "dk_b": f"TST-{run}-2-ND",
-            "dk_c": f"TST-{run}-3-ND"}
+            "dk_c": f"TST-{run}-3-ND", "elv": f"VKTEST{run}01", "elv_a": f"97{run}1", "elv_b": f"97{run}2"}
 
 
 @pytest.fixture(scope="module")
@@ -76,8 +77,16 @@ def pdfs(numbers, tmp_path_factory):
         [dx.line(numbers["dk_a"], "RES SMD 10K OHM 1% 1/8W 0805", 200, "0.01200", mfg="Example Resistors / RX-10K"),
          dx.line(numbers["dk_c"], "DIODE GEN PURP 100V 200MA SOD123", 10, "0.09000", mfg="Example Diodes / DX-4148")],
         layout="D3", invoice_no=numbers["dk2"], date="14-JAN-2030")
-    paths = {name: folder / f"{name}.pdf" for name in ("first", "second", "dk_first", "dk_second")}
-    for name, data in (("first", first), ("second", second), ("dk_first", dk_first), ("dk_second", dk_second)):
+    # PI4: ELV, gross prices, a kit with "Bausatz" on a wrapped row and a power supply from the skip list.
+    elv = ex.make_invoice_pdf(
+        [ex.line(numbers["elv_a"], "Keramikkondensator 100nF 50V", 20, "0,12"),
+         ex.line(numbers["elv_b"], "Transistor BC547C TO-92", 10, "0,25"),
+         ex.line("970003", "ELV Prototypenadapter für Testbauteile", 1, "9,95", more=["PAD9,", "Bausatz"]),
+         ex.line("970004", "Steckernetzteil 5V, 2 A", 1, "7,95")],
+        invoice_no=numbers["elv"], date="16.01.2030")
+    paths = {name: folder / f"{name}.pdf" for name in ("first", "second", "dk_first", "dk_second", "elv")}
+    for name, data in (("first", first), ("second", second), ("dk_first", dk_first), ("dk_second", dk_second),
+                       ("elv", elv)):
         paths[name].write_bytes(data)
     return paths
 
@@ -162,6 +171,23 @@ def test_7_digikey_newest_layout_adds_stock_and_brings_the_mpn(capsys, run_cli, 
     assert (diode["name"], diode["manufacturer_product_number"]) == ("DX-4148", "DX-4148")
     category = diode["category"] if isinstance(diode["category"], str) else diode["category"]["@id"]
     assert api.get(category)["full_path"] in ("Semiconductors → Diodes", "Semiconductors->Diodes")
+
+
+def test_8_elv_skips_kit_and_non_part_and_applies_once(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["elv"])
+    assert code == 0 and out.count("NEW part") == 2, out
+    assert "SKIPPED (kit) ELV Prototypenadapter" in out and "SKIPPED (not a part: Netzteil)" in out
+    code, out = run_cli(capsys, "apply", pdfs["elv"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (part,) = _part(api, numbers["elv_a"], "ELV")
+    assert [lot["amount"] for lot in part["partLots"]] == [20]
+    assert _part(api, "970004", "ELV") == []  # the power supply was not imported
+    (order,) = part["orderdetails"]
+    prices = [api.get(p) if isinstance(p, str) else p for p in order["pricedetails"]]
+    assert [round(float(p["price"]), 4) for p in prices] == [0.1008]  # net: 0,12 / 1.19
+    code, out = run_cli(capsys, "apply", pdfs["elv"], "--yes")
+    assert code == 2 and "ALREADY APPLIED" in out
 
 
 # --------------------------------------------------------------------------- stage 1: the CSV route (phase I6)

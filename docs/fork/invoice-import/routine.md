@@ -1,6 +1,6 @@
 # Routine: import supplier documents into Part-DB
 
-A checklist for each batch of Conrad invoices, Reichelt order confirmations or DigiKey invoices. Commands run from the repository
+A checklist for each batch of Conrad invoices, Reichelt order confirmations, DigiKey or ELV invoices. Commands run from the repository
 root on the Mac; the screens are those of `https://<server-host>/part-db/`. Background and options:
 [`tools/invoice-import/README.md`](../../../tools/invoice-import/README.md).
 
@@ -14,7 +14,7 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
       output ends with `Successfully installed ...`).
 - [ ] Reichelt provider set up: **Tools -> Info providers**, Reichelt, **Settings**: enabled, and **include VAT
       off**. The tool writes net prices; with VAT on, the provider's prices are 19 % higher than the imported ones.
-- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`, `DigiKey`), storage
+- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`, `DigiKey`, `ELV`), storage
       locations and the attachment type `Invoice` are created by the tool when missing, with the names from its
       mapping (ADR 0007). Keep the supplier names `Conrad`, `Reichelt` and `DigiKey` exactly: the import and the info
       providers find them by name (`DigiKey` without a hyphen, as Part-DB's DigiKey provider writes it).
@@ -84,9 +84,13 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
      and free re-deliveries ("THIS IS A CORRECTION", no payment due) are refused on purpose: their parts are on
      another invoice. Import that invoice instead.
    - `WARNING ...`: the totals of a document do not add up. Compare with the paper document first.
+   - `SKIPPED (kit)` / `SKIPPED (not a part: <word>)`: an ELV kit, or a line on the supplier's skip list (power
+     supply, home-automation device, ...). It is not imported. If a real component was skipped, take its word out of
+     the list in `local/invoice-import-map.yaml` (README, "Skipped lines") and plan again. An ELV invoice of kits
+     only plans nothing.
    - `NOTE: ...`: for information only, no action needed (a rounding cent, the 2020 VAT rate, an English Reichelt
      confirmation, only the invoice page of a Conrad delivery-note bundle was read, DigiKey shipping costs, a DigiKey
-     line with nothing shipped).
+     line with nothing shipped, an ELV bonus credit, freight or packaging, an ELV line not delivered).
 
 3. **Apply.** The same command with `apply` instead of `plan`. It shows the plan again and asks; type `yes`.
    Normal output: one line per document line (`created part #..`, `part #.. +N pcs`), `private copy of the PDF
@@ -131,6 +135,8 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    - A red "Transport error" means the server cannot reach the internet: see
      `docs/prompts/GATEWAY-REQUEST-PART-DB.md`, part C.
    - Conrad: no Conrad provider (it needs a business API key); use the MPN row with DigiKey once a part has an MPN.
+   - ELV: no ELV provider in Part-DB. ELV invoices carry no MPN; enrich by hand (the part's **Update part** page with
+     a manufacturer part number you know) or leave the part as imported.
 
 6. **Review.** For each part: name, category (`Unsorted` means the tool did not know the type: use the action
    **Change category** in the list), footprint, amount, location and price against the document. The notes show the

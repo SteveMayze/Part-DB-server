@@ -91,6 +91,26 @@ def document_notes(doc: dict[str, Any], supplier: str) -> str:
     return "\n".join(lines)
 
 
+def apply_skip_list(doc: dict[str, Any], mapping: Mapping) -> dict[str, Any]:
+    """Moves lines that match the supplier's skip list (ADR 0015) from ``lines`` to ``skipped``; returns the doc."""
+    keep, skipped = [], list(doc.get("skipped") or [])
+    for line in doc["lines"]:
+        word = mapping.skip_word(doc["supplier"], line.get("supplier_part_no") or "", line.get("description") or "")
+        if word:
+            skipped.append({**line, "reason": "not a part", "skip_word": word})
+        else:
+            keep.append(line)
+    doc["lines"], doc["skipped"] = keep, skipped
+    return doc
+
+
+def skipped_text(item: dict[str, Any]) -> str:
+    reason = item.get("reason", "")
+    if item.get("skip_word"):
+        reason += f": {item['skip_word']}"
+    return f"SKIPPED ({reason}) {item.get('description', '')}"
+
+
 def rows_for_document(doc: dict[str, Any], mapping: Mapping, location: str = "") -> list[Row]:
     supplier = mapping.supplier(doc["supplier"])
     notes = document_notes(doc, supplier)

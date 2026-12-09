@@ -121,9 +121,11 @@ def test_real_document(sample):
     except ValueError as exc:
         pytest.fail(f"{name}: {parser.supplier}: {getattr(exc, 'code', type(exc).__name__)}: {_scrub(str(exc))}",
                     pytrace=False)
-    summary = f"{name}: {parser.supplier}, layout {parsed.get('layout') or '-'}, {len(parsed['lines'])} lines"
+    skipped = parsed.get("skipped") or []
+    summary = (f"{name}: {parser.supplier}, layout {parsed.get('layout') or '-'}, {len(parsed['lines'])} lines"
+               + (f", {len(skipped)} skipped" if skipped else ""))
     # pytest.fail, not assert: a failing assert would print the real values it compared.
-    if not parsed["lines"]:
+    if not parsed["lines"] and not skipped:  # an invoice of kits only has no part lines (ELV, ADR 0015)
         pytest.fail(f"{summary}: no lines", pytrace=False)
     if parsed["warnings"]:
         pytest.fail(f"{summary}, warnings: {[_scrub(w) for w in parsed['warnings']]}", pytrace=False)

@@ -11,6 +11,7 @@ import pytest
 
 import conrad_fixtures as fx
 import digikey_fixtures as dx
+import elv_fixtures as ex
 import reichelt_fixtures as rx
 from partdb_invoice_import.cli import main
 from partdb_invoice_import.csv_export import COLUMNS, Row, part_name, write_csv
@@ -44,6 +45,7 @@ DOCUMENTS = {
     "conrad-layout-b": discount_doc,
     "reichelt-order": reichelt_doc,
     "digikey-d3": lambda: dx.make_invoice_pdf(dx.standard_lines(), layout="D3"),
+    "elv-e2": lambda: ex.make_invoice_pdf(ex.standard_lines()),
 }
 
 
@@ -95,7 +97,7 @@ def test_golden_conrad_a_content(tmp_path):
     assert first["supplier"] == "Conrad" and first["spn"] == "1000101"
     assert first["price"] == "0.0924" and first["amount"] == "50"
     assert first["footprint"] == "SOIC-14"
-    assert first["category"] == "Unsorted"  # an IC: no type in the table
+    assert first["category"] == "Semiconductors->ICs"  # an IC: from the description start "IC " (PI4)
     assert first["tags"] == "import:conrad,doc:9700000001"
     assert first["needs_review"] == "1" and first["storage_location"] == "Lager->Kiste 1"
     assert "- Document: 9700000001 (invoice, 2030-01-03)" in first["notes"]
@@ -118,7 +120,7 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 3 + 4 + 4  # Conrad A, Conrad B, Reichelt, DigiKey
+    assert len(_read(out)) == 2 + 3 + 4 + 4 + 2  # Conrad A, Conrad B, Reichelt, DigiKey, ELV (kit, power supply out)
 
 
 # --------------------------------------------------------------------------- safety

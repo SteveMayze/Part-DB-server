@@ -188,6 +188,11 @@ Rules:
   manufacturer written, a DigiKey entry added by enrichment gets the stock but keeps its prices (the tool's own entry:
   no product link, one price for quantity 1), categories also from how the description starts
   (`description_prefixes`). PI2 acceptance met (owner's real apply 2026-12-09). See ADR 0014.
+- 2026-12-09: After PI3 (owner): free re-deliveries stay refused; `IC ...` parts go to `Semiconductors->ICs`. PI3
+  acceptance met (real DigiKey invoice applied, enrichment by DigiKey part number works). See ADR 0014, addendum.
+- 2026-12-09: ELV invoices (PI4): lines that are no components are left out by a per-supplier skip list in the
+  mapping (`skip_keywords`, default for ELV only), shown as `SKIPPED`; kits skipped as before; E1 is mostly net, E2
+  gross. See ADR 0015.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -196,5 +201,5 @@ Rules:
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
-- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI2 done,
-  PI2 applied on the server 2026-12-09; PI3 DigiKey in review).
+- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI3 done and
+  applied on the server 2026-12-09; PI4 ELV in review).

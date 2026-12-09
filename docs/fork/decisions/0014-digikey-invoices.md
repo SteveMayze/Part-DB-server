@@ -66,3 +66,12 @@ part bought elsewhere.
   search row of the bulk enrichment can find them by DigiKey part number (`routine.md`; not tested here, no API key).
 - A part bought at Reichelt and later at DigiKey is matched only if enrichment gave it the DigiKey entry with the same
   DigiKey part number; matching by MPN across suppliers is not done (ADR 0008) and stays an open point.
+
+## Addendum 2026-12-09 (owner, after PI3)
+
+- Decision 2 is **confirmed** by the owner: free re-deliveries stay refused.
+- Decision 6 is extended: `IC ...` descriptions go to **`Semiconductors->ICs`** (owner's name, default in
+  `description_prefixes` since PI4). Checked on all samples: 38 DigiKey and 2 Conrad lines move there from
+  `Unsorted` (both Conrad lines are ICs); nothing else changes.
+- PI3 acceptance met: the owner applied one real DigiKey invoice on the server (5 new parts, shipping as a note) and
+  DigiKey's provider found the parts by DigiKey part number during enrichment.
