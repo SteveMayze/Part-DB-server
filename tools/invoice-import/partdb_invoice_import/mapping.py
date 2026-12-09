@@ -20,6 +20,7 @@ class Mapping:
     categories: dict[str, str] = field(default_factory=dict)
     description_keywords: dict[str, str] = field(default_factory=dict)
     description_prefixes: dict[str, str] = field(default_factory=dict)
+    skip_keywords: dict[str, list[str]] = field(default_factory=dict)  # supplier -> words of lines that are no parts
     fallback_category: str = "Unsorted"
     rename_families: dict[str, str] = field(default_factory=dict)
     ignore_footprints: set[str] = field(default_factory=set)
@@ -44,6 +45,17 @@ class Mapping:
                 return path
         return self.fallback_category
 
+    def skip_word(self, supplier: str, article: str, description: str) -> str:
+        """The skip-list word (ADR 0015) found in "<article> <description>" of a line, or ''."""
+        names = {supplier.casefold(), self.supplier(supplier).casefold()}
+        text = f"{article} {description}".casefold()
+        for name, words in self.skip_keywords.items():
+            if name.casefold() in names:
+                for word in words:
+                    if word.casefold() in text:
+                        return word
+        return ""
+
     def footprint(self, packaging: str) -> str:
         """SOT23 -> SOT-23, SO-8 -> SOIC-8, DIL-8 -> DIP-8, 0805 -> 0805, SMD -> '' (ADR 0007)."""
         text = (packaging or "").strip().upper()
@@ -64,7 +76,7 @@ def _read_yaml(text: str, origin: str) -> dict:
     if not isinstance(data, dict):
         raise ParserError("MAPPING_INVALID", f"{origin}: expected sections such as 'categories:' at the top level.")
     unknown = set(data) - {"suppliers", "categories", "description_keywords", "description_prefixes", "fallback_category",
-                       "footprints"}
+                       "footprints", "skip_keywords"}
     if unknown:
         raise ParserError("MAPPING_INVALID", f"{origin}: unknown section(s) {', '.join(sorted(unknown))}.")
     return data
@@ -78,6 +90,12 @@ def _apply(mapping: Mapping, data: dict, origin: str) -> None:
         if not isinstance(section, dict) or not all(isinstance(v, str) and v.strip() for v in section.values()):
             raise ParserError("MAPPING_INVALID", f"{origin}: '{key}' must map names to non-empty text.")
         getattr(mapping, key).update({str(k): v.strip() for k, v in section.items()})
+    skips = data.get("skip_keywords")
+    if skips is not None:
+        if not isinstance(skips, dict) or not all(
+                isinstance(v, list) and all(isinstance(w, str) and w.strip() for w in v) for v in skips.values()):
+            raise ParserError("MAPPING_INVALID", f"{origin}: 'skip_keywords' must map a supplier to a list of words.")
+        mapping.skip_keywords.update({str(k): [w.strip() for w in v] for k, v in skips.items()})
     if "fallback_category" in data:
         value = data["fallback_category"]
         if not isinstance(value, str) or not value.strip():

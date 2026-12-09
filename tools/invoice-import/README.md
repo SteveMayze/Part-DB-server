@@ -12,6 +12,7 @@ you already have. Using stage 2 on the server is phase I6.
 |---|---|---|
 | Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions); also a PDF that starts with a delivery note and holds the invoice on a later page (only the invoice is read) | `partdb_invoice_import/parsers/conrad.py` |
 | Reichelt | order confirmation, German ("Eingangsbestätigung der Bestellung") or English ("Confirmation of receipt of the order"), number `I-...`; Reichelt sends no PDF invoice | `partdb_invoice_import/parsers/reichelt.py` |
+| ELV | invoice ("Rechnung", EUR) in the layouts of 2013-2017 (E1, net prices, one variant gross) and since 2021 (E2, gross prices); kits and lines on the skip list are not imported | `partdb_invoice_import/parsers/elv.py` |
 | DigiKey | invoice ("Rechnung", EUR) in the layouts of 2014-2018 (D1), 2018 (D2) and since 2018 (D3, with manufacturer part number); order confirmations and free re-deliveries ("THIS IS A CORRECTION") are refused | `partdb_invoice_import/parsers/digikey.py` |
 
 Supported on Reichelt confirmations since PI2 (ADR 0013): column headings printed without gaps, the company name since
@@ -24,6 +25,15 @@ before a part number is DigiKey's footnote mark and is dropped; shipping ("Versa
 (note); a line with nothing shipped is skipped (note). Only D3 gives a manufacturer part number: parts from D1 and D2
 are named from the description until enrichment adds the MPN. The manufacturer's name is not written (owner,
 ADR 0014). VAT 19 % / 7 %, and 16 % / 5 % only for invoices dated July to December 2020.
+
+ELV (PI4, ADR 0015): the table is read from word positions, so descriptions wrapped over several rows are joined.
+Gross prices (E2, gross E1) become net with the invoice's VAT rate. **Kits** ("Bausatz" anywhere in the description,
+also on a wrapped row) are not imported (decision 6). Bonus credits are discounts and freight or packaging are
+charges (notes). Lines that are no electronic components (power supplies, home-automation devices, a book, ...) are
+left out by the **skip list** of the mapping (`skip_keywords`, see below). Skipped lines are shown as
+`SKIPPED (kit)` or `SKIPPED (not a part: <word>)` in `csv` and `plan` and still count in the totals check. An ELV
+invoice may therefore have no part to import at all. ELV has no info provider in Part-DB, so ELV parts are not
+enriched by article number.
 
 ## Set up and test
 
@@ -43,7 +53,7 @@ make -C tools/invoice-import test     # runs the tests
   name another: `make -C tools/invoice-import venv PYTHON=/usr/local/bin/python3.14`.
 
 The tests use **synthetic documents only**: PDFs drawn by `tests/conrad_fixtures.py`, `tests/reichelt_fixtures.py` and
-`tests/digikey_fixtures.py`
+`tests/digikey_fixtures.py` and `tests/elv_fixtures.py`
 with made-up numbers. Real documents are checked separately, on this Mac only:
 
 ```sh
@@ -82,7 +92,7 @@ What this does: reads every PDF, prints a summary table, and writes one CSV row 
 
 | Option | Meaning |
 |---|---|
-| `--supplier auto\|conrad\|reichelt\|digikey` | `auto` (default) detects the supplier; naming one refuses a PDF from another supplier |
+| `--supplier auto\|conrad\|reichelt\|digikey\|elv` | `auto` (default) detects the supplier; naming one refuses a PDF from another supplier |
 | `--location "Shelf->Box 3"` | storage location for every part, levels separated by `->` (default: none) |
 | `--category-map FILE` | your own mapping (see below), for example `local/invoice-import-map.yaml` |
 | `--out FILE` | output file (default `import.csv`); `-` prints the CSV instead. An existing file is not overwritten without `--force` |
@@ -104,6 +114,11 @@ check those parts after the import.
 rate, an English document, or that only the invoice page of a bundle was read). They are printed under `NOTES` (and as
 `NOTE:` in `plan`), but not written into the parts.
 
+**Skipped lines** (ELV kits, and lines whose article number or description contains a word of the supplier's
+`skip_keywords` list in the mapping) are printed under `SKIPPED` (and as `SKIPPED (...)` lines in `plan`) and left
+out of the CSV and the import. The default list (ELV only) is in `mappings/default.yaml`; to change it, copy the
+supplier's list into `local/invoice-import-map.yaml`, where it replaces the default list of that supplier.
+
 ### What the CSV contains
 
 One row = one new part with one stock lot and one price (rules: ADR 0007 and the I1 findings,
@@ -116,17 +131,17 @@ One row = one new part with one stock lot and one price (rules: ADR 0007 and the
 | `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`), else from how the description starts (DigiKey: `RES ...`, `CAP ...`, `CONN HEADER ...`), else from a word in the description (`Drahtbrücke`); `Unsorted` if none matches |
 | `footprint` | package from the text, normalised (`SOT23` -> `SOT-23`, `SO-8` -> `SOIC-8`); empty if none |
 | `mpn` | manufacturer part number, if the invoice has one |
-| `tags` | `import:<supplier>` (`conrad`, `reichelt`, `digikey`), and `doc:<document number>` |
+| `tags` | `import:<supplier>` (`conrad`, `reichelt`, `digikey`, `elv`), and `doc:<document number>` |
 | `needs_review` | always `1` |
 | `storage_location`, `amount` | `--location` and the quantity bought |
-| `supplier`, `spn`, `price` | `Conrad`/`Reichelt`/`DigiKey`, the supplier's article number, the **net unit price** in EUR (`.` as decimal point) |
+| `supplier`, `spn`, `price` | `Conrad`/`Reichelt`/`DigiKey`/`ELV`, the supplier's article number, the **net unit price** in EUR (`.` as decimal point) |
 | `notes` | supplier, document number and date, file name, and every parser warning |
 
 The default mapping is [`partdb_invoice_import/mappings/default.yaml`](partdb_invoice_import/mappings/default.yaml).
 Do not edit it for your own wishes: copy the section you want to change (for example `categories:`) into
 `local/invoice-import-map.yaml` and pass `--category-map local/invoice-import-map.yaml`. For a part whose type the
 tool does not recognise, add how its description starts under `description_prefixes:` (whole words, for example
-`IC: Semiconductors->Integrated circuits` for DigiKey's `IC ...` lines) or a word of it under `description_keywords:` (for example
+`IC: Semiconductors->ICs`, a default since PI4) or a word of it under `description_keywords:` (for example
 `Gehäuse: Mechanics->Enclosures`). Entries you list replace the
 defaults; everything else stays.
 

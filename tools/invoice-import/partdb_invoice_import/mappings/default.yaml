@@ -10,6 +10,7 @@ suppliers:
   Conrad Electronic SE: Conrad
   Reichelt: Reichelt
   DigiKey: DigiKey                # as Part-DB's DigiKey info provider names it (ADR 0012)
+  ELV: ELV                        # no info provider for ELV in Part-DB
 
 # Part type found in the description (parsers/describe.py) -> Part-DB category path ("->" separates the levels).
 # Matching ignores upper/lower case.
@@ -62,6 +63,31 @@ description_prefixes:
   CONN RCPT: Connectors->Socket headers
   CONN: Connectors->Other
   CRYSTAL: Frequency control->Crystals
+  IC: Semiconductors->ICs             # owner, 2026-12-09 (ADR 0014)
+
+# Lines that are no parts, per supplier (owner, ADR 0015): a line whose "<article number> <description>" contains
+# one of these words (ignoring upper/lower case, also inside longer words) is not imported; plan and csv show it as
+# "SKIPPED (not a part: <word>)", and it still counts in the totals check. Kits are skipped by the ELV parser itself
+# ("Bausatz", decision 6). To change a supplier's list, copy it into local/invoice-import-map.yaml: it replaces the
+# list here.
+skip_keywords:
+  ELV:
+    - Homematic             # home-automation devices and their accessories
+    - Unterputzsendemodul   # FS20 home automation
+    - Rauchwarnmelder
+    - Netzteil              # plug-in and other power supplies
+    - Netzgerät             # bench power supplies
+    - Steckdosenleiste
+    - Port-USB              # USB hubs
+    - HDD-Gehäuse
+    - SIM-Karte
+    - microSD
+    - ReCyko                # rechargeable AA/AAA batteries
+    - HW-Tools              # programmers
+    - Testpinzette
+    - Einfacher Einstieg    # a book
+    - Eintrittskarte
+    - ABO_                  # magazine subscription (article number)
 
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
 fallback_category: Unsorted

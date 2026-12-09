@@ -184,7 +184,8 @@ def test_description_prefixes_whole_words_longest_first():
     assert mapping.category("", "CONN USB MICRO B RCPT") == "Connectors->Other"
     assert mapping.category("", "SWITCH TACTILE SPST-NO 0.05A 12V") == "Electromechanical->Push buttons"
     assert mapping.category("", "TRANSLATOR 2BIT OPEN DRAIN") == "Unsorted"  # "TRANS" only as a whole word
-    assert mapping.category("", "IC MCU 8BIT 8KB FLASH 20SOIC") == "Unsorted"
+    assert mapping.category("", "ICY BOX 4-PORT HUB") == "Unsorted"  # "IC" only as a whole word
+    assert mapping.category("", "IC MCU 8BIT 8KB FLASH 20SOIC") == "Semiconductors->ICs"  # owner, PI4
     assert mapping.category("Widerstand", "CAP CER 100NF") == "Passive->Resistors"  # a known part type still wins
 
 
