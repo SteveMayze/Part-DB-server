@@ -8,10 +8,11 @@ from typing import Any
 
 from .parsers import detect_parser_from_text
 from .parsers.conrad import ConradInvoiceParser
+from .parsers.digikey import DigiKeyInvoiceParser
 from .parsers.errors import ParserError
 from .parsers.reichelt import ReicheltInvoiceParser
 
-SUPPLIER_CHOICES = {"conrad": ConradInvoiceParser, "reichelt": ReicheltInvoiceParser}
+SUPPLIER_CHOICES = {"conrad": ConradInvoiceParser, "reichelt": ReicheltInvoiceParser, "digikey": DigiKeyInvoiceParser}
 
 
 def _pdf_text(raw: bytes, name: str) -> str:

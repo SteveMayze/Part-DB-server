@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Type
 
 from .conrad import ConradInvoiceParser
+from .digikey import DigiKeyInvoiceParser
 from .errors import ParserError
 from .reichelt import ReicheltInvoiceParser
 
@@ -19,6 +20,7 @@ class ParserRegistration:
 PARSER_REGISTRY = (
     ParserRegistration(supplier=ConradInvoiceParser.supplier, parser=ConradInvoiceParser),
     ParserRegistration(supplier=ReicheltInvoiceParser.supplier, parser=ReicheltInvoiceParser),
+    ParserRegistration(supplier=DigiKeyInvoiceParser.supplier, parser=DigiKeyInvoiceParser),
 )
 
 

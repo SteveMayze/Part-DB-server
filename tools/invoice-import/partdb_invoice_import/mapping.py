@@ -19,6 +19,7 @@ class Mapping:
     suppliers: dict[str, str] = field(default_factory=dict)
     categories: dict[str, str] = field(default_factory=dict)
     description_keywords: dict[str, str] = field(default_factory=dict)
+    description_prefixes: dict[str, str] = field(default_factory=dict)
     fallback_category: str = "Unsorted"
     rename_families: dict[str, str] = field(default_factory=dict)
     ignore_footprints: set[str] = field(default_factory=set)
@@ -27,12 +28,17 @@ class Mapping:
         return self.suppliers.get(parser_supplier, parser_supplier)
 
     def category(self, part_type: str, description: str = "") -> str:
-        """Known part type first, then words in the description, then the fallback."""
+        """Known part type first, then how the description starts, then words in it, then the fallback."""
         wanted = (part_type or "").strip().casefold()
         for name, path in self.categories.items():
             if name.casefold() == wanted:
                 return path
         text = (description or "").casefold()
+        start = " ".join(text.split())
+        for prefix in sorted(self.description_prefixes, key=len, reverse=True):  # longest first: "CONN HEADER" before "CONN"
+            words = " ".join(prefix.casefold().split())
+            if start == words or start.startswith(words + " "):
+                return self.description_prefixes[prefix]
         for word, path in self.description_keywords.items():
             if word.casefold() in text:
                 return path
@@ -57,14 +63,15 @@ def _read_yaml(text: str, origin: str) -> dict:
         raise ParserError("MAPPING_INVALID", f"{origin}: not valid YAML ({exc.__class__.__name__}).") from exc
     if not isinstance(data, dict):
         raise ParserError("MAPPING_INVALID", f"{origin}: expected sections such as 'categories:' at the top level.")
-    unknown = set(data) - {"suppliers", "categories", "description_keywords", "fallback_category", "footprints"}
+    unknown = set(data) - {"suppliers", "categories", "description_keywords", "description_prefixes", "fallback_category",
+                       "footprints"}
     if unknown:
         raise ParserError("MAPPING_INVALID", f"{origin}: unknown section(s) {', '.join(sorted(unknown))}.")
     return data
 
 
 def _apply(mapping: Mapping, data: dict, origin: str) -> None:
-    for key in ("suppliers", "categories", "description_keywords"):
+    for key in ("suppliers", "categories", "description_keywords", "description_prefixes"):
         section = data.get(key)
         if section is None:
             continue

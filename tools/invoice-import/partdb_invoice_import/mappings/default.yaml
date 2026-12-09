@@ -9,6 +9,7 @@
 suppliers:
   Conrad Electronic SE: Conrad
   Reichelt: Reichelt
+  DigiKey: DigiKey                # as Part-DB's DigiKey info provider names it (ADR 0012)
 
 # Part type found in the description (parsers/describe.py) -> Part-DB category path ("->" separates the levels).
 # Matching ignores upper/lower case.
@@ -35,6 +36,32 @@ categories:
 # words ("Drahtbrücke" matches "Drahtbrücken").
 description_keywords:
   Drahtbrücke: Development Boards->Dev Board Miscellaneous->Breadboard
+
+# How the description starts (whole words, ignoring upper/lower case) -> category, for parts whose type is not in
+# the table above. Made for DigiKey's English descriptions, which begin with a standard type word ("RES SMD 10K OHM",
+# "CAP CER 100NF", "CONN HEADER VERT"); the longest matching start wins. Only categories of the table above are used;
+# anything else (for example "IC ...") falls back. Added in PI3 (ADR 0014).
+description_prefixes:
+  RES: Passive->Resistors
+  CAP: Passive->Capacitors
+  FIXED IND: Passive->Inductors
+  IND: Passive->Inductors
+  DIODE: Semiconductors->Diodes
+  TRANS: Semiconductors->Transistors
+  MOSFET: Semiconductors->Transistors
+  LED: Optoelectronics->LEDs
+  RELAY: Electromechanical->Relays
+  FUSE: Electromechanical->Fuses
+  SWITCH TACTILE: Electromechanical->Push buttons
+  SWITCH PUSHBUTTON: Electromechanical->Push buttons
+  SWITCH: Electromechanical->Switches
+  TERM BLK: Connectors->Terminal blocks
+  TERM BLOCK: Connectors->Terminal blocks
+  CONN TERM BLOCK: Connectors->Terminal blocks
+  CONN HEADER: Connectors->Pin headers
+  CONN RCPT: Connectors->Socket headers
+  CONN: Connectors->Other
+  CRYSTAL: Frequency control->Crystals
 
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
 fallback_category: Unsorted

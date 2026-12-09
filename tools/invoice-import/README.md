@@ -12,10 +12,18 @@ you already have. Using stage 2 on the server is phase I6.
 |---|---|---|
 | Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions); also a PDF that starts with a delivery note and holds the invoice on a later page (only the invoice is read) | `partdb_invoice_import/parsers/conrad.py` |
 | Reichelt | order confirmation, German ("Eingangsbestätigung der Bestellung") or English ("Confirmation of receipt of the order"), number `I-...`; Reichelt sends no PDF invoice | `partdb_invoice_import/parsers/reichelt.py` |
+| DigiKey | invoice ("Rechnung", EUR) in the layouts of 2014-2018 (D1), 2018 (D2) and since 2018 (D3, with manufacturer part number); order confirmations and free re-deliveries ("THIS IS A CORRECTION") are refused | `partdb_invoice_import/parsers/digikey.py` |
 
 Supported on Reichelt confirmations since PI2 (ADR 0013): column headings printed without gaps, the company name since
 2024, the reduced VAT rates 16 % / 5 % for documents dated July to December 2020, and a difference of up to 1 cent per
 line between the line totals and the merchandise total (rounding, reported as a note).
+
+DigiKey (PI3, ADR 0014): prices are net. In D1 the shipped quantity is printed against the part number and is split
+off by arithmetic (ordered - cancelled - backorder); a tracking line printed over an item row is removed; a `*`
+before a part number is DigiKey's footnote mark and is dropped; shipping ("Versandkosten") is a charge, not a part
+(note); a line with nothing shipped is skipped (note). Only D3 gives a manufacturer part number: parts from D1 and D2
+are named from the description until enrichment adds the MPN. The manufacturer's name is not written (owner,
+ADR 0014). VAT 19 % / 7 %, and 16 % / 5 % only for invoices dated July to December 2020.
 
 ## Set up and test
 
@@ -34,7 +42,8 @@ make -C tools/invoice-import test     # runs the tests
   running under Rosetta and cannot install `pdfplumber` (the `venv` target refuses it). If `python3` is not suitable,
   name another: `make -C tools/invoice-import venv PYTHON=/usr/local/bin/python3.14`.
 
-The tests use **synthetic documents only**: PDFs drawn by `tests/conrad_fixtures.py` and `tests/reichelt_fixtures.py`
+The tests use **synthetic documents only**: PDFs drawn by `tests/conrad_fixtures.py`, `tests/reichelt_fixtures.py` and
+`tests/digikey_fixtures.py`
 with made-up numbers. Real documents are checked separately, on this Mac only:
 
 ```sh
@@ -73,7 +82,7 @@ What this does: reads every PDF, prints a summary table, and writes one CSV row 
 
 | Option | Meaning |
 |---|---|
-| `--supplier auto\|conrad\|reichelt` | `auto` (default) detects the supplier; naming one refuses a PDF from another supplier |
+| `--supplier auto\|conrad\|reichelt\|digikey` | `auto` (default) detects the supplier; naming one refuses a PDF from another supplier |
 | `--location "Shelf->Box 3"` | storage location for every part, levels separated by `->` (default: none) |
 | `--category-map FILE` | your own mapping (see below), for example `local/invoice-import-map.yaml` |
 | `--out FILE` | output file (default `import.csv`); `-` prints the CSV instead. An existing file is not overwritten without `--force` |
@@ -104,19 +113,20 @@ One row = one new part with one stock lot and one price (rules: ADR 0007 and the
 |---|---|
 | `name` | manufacturer part number; else value + type + footprint (`10k Widerstand 0805`); else the description (max. 60 characters) |
 | `description` | the invoice text |
-| `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`), else from a word in the description (`Drahtbrücke`); `Unsorted` if neither matches |
+| `category` | from the part type in the text (`Widerstand` -> `Passive->Resistors`), else from how the description starts (DigiKey: `RES ...`, `CAP ...`, `CONN HEADER ...`), else from a word in the description (`Drahtbrücke`); `Unsorted` if none matches |
 | `footprint` | package from the text, normalised (`SOT23` -> `SOT-23`, `SO-8` -> `SOIC-8`); empty if none |
 | `mpn` | manufacturer part number, if the invoice has one |
-| `tags` | `import:conrad` or `import:reichelt`, and `doc:<document number>` |
+| `tags` | `import:<supplier>` (`conrad`, `reichelt`, `digikey`), and `doc:<document number>` |
 | `needs_review` | always `1` |
 | `storage_location`, `amount` | `--location` and the quantity bought |
-| `supplier`, `spn`, `price` | `Conrad`/`Reichelt`, the supplier's article number, the **net unit price** in EUR (`.` as decimal point) |
+| `supplier`, `spn`, `price` | `Conrad`/`Reichelt`/`DigiKey`, the supplier's article number, the **net unit price** in EUR (`.` as decimal point) |
 | `notes` | supplier, document number and date, file name, and every parser warning |
 
 The default mapping is [`partdb_invoice_import/mappings/default.yaml`](partdb_invoice_import/mappings/default.yaml).
 Do not edit it for your own wishes: copy the section you want to change (for example `categories:`) into
 `local/invoice-import-map.yaml` and pass `--category-map local/invoice-import-map.yaml`. For a part whose type the
-tool does not recognise, add a word of its description under `description_keywords:` (for example
+tool does not recognise, add how its description starts under `description_prefixes:` (whole words, for example
+`IC: Semiconductors->Integrated circuits` for DigiKey's `IC ...` lines) or a word of it under `description_keywords:` (for example
 `Gehäuse: Mechanics->Enclosures`). Entries you list replace the
 defaults; everything else stays.
 
@@ -147,8 +157,8 @@ $T apply local/invoices/*.pdf --location "Shelf->Box 3"     # shows the same pla
 ```
 
 **What it does.** For every line of every document it looks for a part you already have with the **same supplier
-and supplier part number** (only the invoice's supplier; entries from other suppliers such as DigiKey are never
-changed, ADR 0008), and plans one of:
+and supplier part number** (only the invoice's supplier; entries of other suppliers are never changed, ADR 0008),
+and plans one of:
 
 | Plan | Meaning |
 |---|---|
@@ -161,7 +171,9 @@ changed, ADR 0008), and plans one of:
 
 The price column shows the old and the new net unit price (`0.0168 -> 0.0252`). Part-DB keeps **one** price per
 quantity, so the new price replaces the old one; the invoice is the history. Documents are applied oldest first,
-so the newest price wins. Every part on a document gets its own **private** copy of the PDF (attachment type
+so the newest price wins. One exception (ADR 0014): a supplier entry the tool did not write, such as the DigiKey
+entry that enrichment adds with a product link and price breaks, keeps its prices; a DigiKey invoice still adds its
+stock to that part, and the plan shows `(price kept)`. Every part on a document gets its own **private** copy of the PDF (attachment type
 `Invoice`, ADR 0007), its tags get `doc:<number>`, and its notes the document block. New parts are marked "Needs
 review". Storage locations, categories, footprints, suppliers and the attachment type are created when missing; the
 plan lists them under "Will be created".

@@ -7,7 +7,10 @@
 - Existing part, one lot in the chosen storage location: ADD STOCK to that lot; otherwise ADD LOT (a new lot).
 - The net unit price replaces the price for quantity 1 of that supplier (Part-DB keeps one price per quantity, I1).
 - Every part on a document gets its own **private** copy of the PDF, attachment type "Invoice" (ADR 0007).
-- Supplier entries the tool did not create (for example DigiKey's) are never changed (ADR 0008).
+- Supplier entries the tool did not create (for example DigiKey's) are never changed (ADR 0008). Since DigiKey is an
+  invoice supplier too (PI3, ADR 0014), a DigiKey line may match a DigiKey entry that enrichment added: the stock is
+  added to that part, but its prices are kept. An entry counts as the tool's own only if it has no product link and
+  one price, for quantity 1 (that is all the tool ever writes).
 - A document whose tag `doc:<number>` already exists in Part-DB is refused unless forced. Forced (after an apply
   that stopped half-way), lines whose part already carries the tag are DONE and skipped; a part that was created
   but has no order detail yet (same name, carries the tag) is REPAIRed (lot, order detail, price added); the rest
@@ -45,9 +48,12 @@ class Action:
     old_price: Decimal | None = None
     first: "Action | None" = None  # SAME_AS_NEW: the action that creates the part
     candidates: list[str] = field(default_factory=list)
+    keep_price: bool = False  # the matched supplier entry was not created by the tool (ADR 0008, 0014)
 
     @property
     def price_changes(self) -> bool:
+        if self.keep_price:
+            return False
         return self.old_price is None or self.old_price.quantize(_FOUR) != self.row.price.quantize(_FOUR)
 
     def describe(self) -> str:
@@ -107,6 +113,17 @@ def _price_entry(api: PartDB, orderdetail: dict) -> tuple[str | None, Decimal | 
     return None, None
 
 
+def _entry_of_the_tool(api: PartDB, orderdetail: dict) -> bool:
+    """True for an order detail as the tool writes it: no product link and one price, for quantity 1."""
+    if (orderdetail.get("supplier_product_url") or "").strip():
+        return False
+    prices = orderdetail.get("pricedetails") or []
+    if len(prices) > 1:
+        return False
+    return all(Decimal(str((api.get(p) if isinstance(p, str) else p).get("min_discount_quantity") or 1)) == 1
+               for p in prices)
+
+
 def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, location: str = "") -> Plan:
     """Read-only. Documents are planned oldest first, so the newest price wins."""
     docs = sorted(docs, key=lambda d: (d[0].get("invoice_date") is None, d[0].get("invoice_date") or 0))
@@ -150,7 +167,9 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
                     continue
                 order = next(m for m in matches if (m["part"] if isinstance(m["part"], str) else m["part"]["@id"]) == part["@id"])
                 action.orderdetail_iri = order["@id"]
-                action.price_iri, action.old_price = _price_entry(api, api.get(order["@id"]))
+                full_order = api.get(order["@id"])
+                action.price_iri, action.old_price = _price_entry(api, full_order)
+                action.keep_price = not _entry_of_the_tool(api, full_order)
                 lots = [lot for lot in part.get("partLots") or []
                         if location_ready and _relation(lot.get("storage_location")) == location_iri
                         or not location.strip() and not lot.get("storage_location")]

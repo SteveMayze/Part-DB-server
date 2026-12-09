@@ -6,8 +6,8 @@ from partdb_invoice_import.parsers import PARSER_REGISTRY, detect_parser_from_te
 from test_conrad_layout_a import LAYOUT_A_TEXT
 
 
-def test_registry_has_conrad_and_reichelt():
-    assert [r.supplier for r in PARSER_REGISTRY] == ["Conrad Electronic SE", "Reichelt"]
+def test_registry_has_conrad_reichelt_and_digikey():
+    assert [r.supplier for r in PARSER_REGISTRY] == ["Conrad Electronic SE", "Reichelt", "DigiKey"]
 
 
 def test_lookup_by_name_ignores_case_and_spaces():

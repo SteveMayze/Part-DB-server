@@ -1,6 +1,6 @@
 # Routine: import supplier documents into Part-DB
 
-A checklist for each batch of Conrad invoices or Reichelt order confirmations. Commands run from the repository
+A checklist for each batch of Conrad invoices, Reichelt order confirmations or DigiKey invoices. Commands run from the repository
 root on the Mac; the screens are those of `https://<server-host>/part-db/`. Background and options:
 [`tools/invoice-import/README.md`](../../../tools/invoice-import/README.md).
 
@@ -14,9 +14,10 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
       output ends with `Successfully installed ...`).
 - [ ] Reichelt provider set up: **Tools -> Info providers**, Reichelt, **Settings**: enabled, and **include VAT
       off**. The tool writes net prices; with VAT on, the provider's prices are 19 % higher than the imported ones.
-- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`), storage locations and the
-      attachment type `Invoice` are created by the tool when missing, with the names from its mapping (ADR 0007).
-      Keep the supplier names `Conrad` and `Reichelt` exactly: the import and the info providers find them by name.
+- [ ] Nothing to create by hand: categories, footprints, suppliers (`Conrad`, `Reichelt`, `DigiKey`), storage
+      locations and the attachment type `Invoice` are created by the tool when missing, with the names from its
+      mapping (ADR 0007). Keep the supplier names `Conrad`, `Reichelt` and `DigiKey` exactly: the import and the info
+      providers find them by name (`DigiKey` without a hyphen, as Part-DB's DigiKey provider writes it).
 - [ ] **A Part-DB user `importer`** for the API route (its own user, so its token can only do what an editor can,
       and its changes are visible as its own in the event log):
   1. As admin: **System -> Users**, create a new user. **Username** `importer`; **Group** `users` (upstream's
@@ -77,10 +78,15 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    - `ALREADY APPLIED`: this document is in Part-DB already (also when it came in through the CSV route). Do not
      apply it again.
    - `CONFLICT`: several parts have this supplier part number. Merge or correct them in Part-DB first.
-   - `REFUSED ...`: a PDF could not be read (the reason is named); nothing was planned.
+   - `(price kept)`: a DigiKey line matched a part whose DigiKey entry came from enrichment (it has a product link
+     and DigiKey's price breaks). The stock goes to that part; its DigiKey prices are not changed (ADR 0014).
+   - `REFUSED ...`: a PDF could not be read (the reason is named); nothing was planned. DigiKey order confirmations
+     and free re-deliveries ("THIS IS A CORRECTION", no payment due) are refused on purpose: their parts are on
+     another invoice. Import that invoice instead.
    - `WARNING ...`: the totals of a document do not add up. Compare with the paper document first.
    - `NOTE: ...`: for information only, no action needed (a rounding cent, the 2020 VAT rate, an English Reichelt
-     confirmation, only the invoice page of a Conrad delivery-note bundle was read).
+     confirmation, only the invoice page of a Conrad delivery-note bundle was read, DigiKey shipping costs, a DigiKey
+     line with nothing shipped).
 
 3. **Apply.** The same command with `apply` instead of `plan`. It shows the plan again and asks; type `yes`.
    Normal output: one line per document line (`created part #..`, `part #.. +N pcs`), `private copy of the PDF
@@ -109,6 +115,7 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
    | Priority | Search field | Provider |
    |---|---|---|
    | 1 | **Supplier: Reichelt (SPN)** (Reichelt batches only) | Reichelt |
+   | 1 | **Supplier: DigiKey (SPN)** (DigiKey batches only; DigiKey invoices before 2018 carry no MPN) | DigiKey |
    | 2 | **Manufacturer Part Number (MPN)** | DigiKey |
 
    In step 2, for each part found: **Update part**, review, **Save** (twice, as the page says), then **Complete**.
