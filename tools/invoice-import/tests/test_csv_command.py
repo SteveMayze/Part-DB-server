@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 import conrad_fixtures as fx
+import digikey_fixtures as dx
 import reichelt_fixtures as rx
 from partdb_invoice_import.cli import main
 from partdb_invoice_import.csv_export import COLUMNS, Row, part_name, write_csv
@@ -42,6 +43,7 @@ DOCUMENTS = {
     "conrad-layout-a": lambda: fx.make_layout_a_pdf(LAYOUT_A_TEXT.splitlines()[1:]),
     "conrad-layout-b": discount_doc,
     "reichelt-order": reichelt_doc,
+    "digikey-d3": lambda: dx.make_invoice_pdf(dx.standard_lines(), layout="D3"),
 }
 
 
@@ -116,7 +118,7 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 3 + 4
+    assert len(_read(out)) == 2 + 3 + 4 + 4  # Conrad A, Conrad B, Reichelt, DigiKey
 
 
 # --------------------------------------------------------------------------- safety

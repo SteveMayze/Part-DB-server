@@ -158,6 +158,39 @@ def test_other_suppliers_entries_are_not_touched(api, fake, tmp_path):
     assert len(fake.all("parts")) == 5
 
 
+def test_digikey_invoice_adds_stock_to_an_enriched_part_but_keeps_its_prices(api, fake, tmp_path, capsys):
+    """ADR 0014: a DigiKey entry added by enrichment (product link, price breaks) is matched, its prices stay."""
+    import digikey_fixtures as dx
+
+    apply_plan(api, _plan(api, tmp_path, reichelt_doc()), say=lambda _: None)
+    part = next(p for p in fake.all("parts") if p["name"] == "10k Widerstand 0805")
+    digikey = fake.add("suppliers", name="DigiKey", parent=None)
+    dk_order = fake.add("orderdetails", part=part["@id"], supplier=digikey, supplierpartnr="TST-0001-1-ND",
+                        supplier_product_url="https://www.digikey.example/detail/TST-0001-1-ND")
+    breaks = [fake.add("pricedetails", orderdetail=dk_order, price=price, min_discount_quantity=qty)
+              for price, qty in (("0.0100", 1), ("0.0080", 100))]
+    invoice = dx.make_invoice_pdf(dx.standard_lines(), layout="D3")
+    plan = _plan(api, tmp_path, invoice)
+    first = plan.documents[0].actions[0]
+    assert first.kind == ADD_STOCK and first.part_iri == part["@id"] and first.keep_price and not first.price_changes
+    apply_plan(api, plan, say=lambda _: None)
+    assert [fake.get(p)["price"] for p in breaks] == ["0.0100", "0.0080"]
+    assert [l["amount"] for l in fake.all("part_lots") if l["part"] == part["@id"]] == [200]
+    assert "doc:10000001" in fake.get(part["@id"])["tags"]
+
+
+def test_entry_written_by_the_tool_gets_the_new_price(api, fake, tmp_path):
+    """The other side of ADR 0014: the tool's own DigiKey entry (no link, one price) is updated as before."""
+    import digikey_fixtures as dx
+
+    apply_plan(api, _plan(api, tmp_path, dx.make_invoice_pdf(dx.standard_lines(), layout="D3")), say=lambda _: None)
+    lines = dx.standard_lines()
+    lines[0] = dx.line("TST-0001-1-ND", "RES SMD 10K OHM 1% 1/8W 0805", 100, "0.01200", mfg="Example / RX0805-10K")
+    plan = _plan(api, tmp_path, dx.make_invoice_pdf(lines, layout="D3", invoice_no="10000002", date="16-JAN-2030"))
+    first = plan.documents[0].actions[0]
+    assert first.kind == ADD_STOCK and not first.keep_price and first.price_changes
+
+
 def test_number_only_contained_in_another_is_no_match(api, fake, tmp_path):
     """Part-DB's filter is LIKE (wildcards, substrings): the tool compares the result exactly."""
     supplier = fake.add("suppliers", name="Reichelt", parent=None)
@@ -348,3 +381,18 @@ def test_api_error_text_has_no_token(fake):
 
 def test_settings_object_compares_without_showing_token():
     assert "<hidden>" in repr(Settings(base_url=BASE, token="t"))
+
+
+def test_entry_with_a_product_link_or_price_breaks_is_not_the_tools(api, fake):
+    from partdb_invoice_import.importer import _entry_of_the_tool
+
+    supplier = fake.add("suppliers", name="DigiKey", parent=None)
+    part = fake.add("parts", name="x", tags="", comment="")
+    plain = fake.add("orderdetails", part=part, supplier=supplier, supplierpartnr="A")
+    fake.add("pricedetails", orderdetail=plain, price="1.0000", min_discount_quantity=1)
+    linked = fake.add("orderdetails", part=part, supplier=supplier, supplierpartnr="B",
+                      supplier_product_url="https://www.digikey.example/detail/B")
+    fake.add("pricedetails", orderdetail=linked, price="1.0000", min_discount_quantity=1)
+    from_ten = fake.add("orderdetails", part=part, supplier=supplier, supplierpartnr="C")
+    fake.add("pricedetails", orderdetail=from_ten, price="1.0000", min_discount_quantity=10)
+    assert [_entry_of_the_tool(api, api.get(o)) for o in (plain, linked, from_ten)] == [True, False, False]

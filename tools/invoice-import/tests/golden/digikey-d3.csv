@@ -1,0 +1,25 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+RX0805-10K;RES SMD 10K OHM 1% 1/8W 0805;Passive->Resistors;0805;;RX0805-10K;import:digikey,doc:10000001;1;Lager->Kiste 1;100;DigiKey;TST-0001-1-ND;0.0135;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: DigiKey
+- Document: 10000001 (invoice, 2030-01-15)
+- File: digikey-d3.pdf
+- Parser warnings: none"
+CX0603-104;CAP CER 100NF 50V X7R 0603;Passive->Capacitors;;;CX0603-104;import:digikey,doc:10000001;1;Lager->Kiste 1;50;DigiKey;TST-0002-1-ND;0.0220;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: DigiKey
+- Document: 10000001 (invoice, 2030-01-15)
+- File: digikey-d3.pdf
+- Parser warnings: none"
+EXMCU-20S;IC MCU 8BIT 8KB FLASH 20SOIC;Unsorted;;;EXMCU-20S;import:digikey,doc:10000001;1;Lager->Kiste 1;2;DigiKey;TST-0003-ND;1.8500;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: DigiKey
+- Document: 10000001 (invoice, 2030-01-15)
+- File: digikey-d3.pdf
+- Parser warnings: none"
+HDR-10V;CONN HEADER VERT 10POS 2.54MM;Connectors->Pin headers;;;HDR-10V;import:digikey,doc:10000001;1;Lager->Kiste 1;5;DigiKey;TST-0004-ND;0.4100;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: DigiKey
+- Document: 10000001 (invoice, 2030-01-15)
+- File: digikey-d3.pdf
+- Parser warnings: none"

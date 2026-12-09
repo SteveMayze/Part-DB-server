@@ -1,6 +1,6 @@
 """partdb-invoice-import: supplier PDFs -> Part-DB.
 
-    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt] [--location "Shelf->Box 3"]
+    partdb-invoice-import csv <pdf>... [--supplier auto|conrad|reichelt|digikey] [--location "Shelf->Box 3"]
                               [--category-map map.yaml] [--out import.csv] [--delimiter ";"] [--merge-same-spn] [--force]
     partdb-invoice-import plan <pdf>... [--location ...] [--supplier ...] [--category-map ...] [--config ...]
     partdb-invoice-import apply <pdf>... [same options] [--yes] [--force]
@@ -135,8 +135,11 @@ def _print_plan(plan, mapping) -> None:
         for a in document.actions:
             price = f"{a.row.price:.4f}"
             if a.kind not in ("NEW", "DONE", "REPAIR") and a.kind != CONFLICT:
-                price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
-                    else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
+                if a.keep_price:  # supplier entry from enrichment: its prices stay (ADR 0008, 0014)
+                    price = f"{price} (price kept)"
+                else:
+                    price = f"{a.old_price:.4f} -> {price}" if a.old_price is not None and a.price_changes \
+                        else (f"{price} (set)" if a.old_price is None else f"{price} (unchanged)")
             _say(f"  {a.line_no:>3}  {a.row.spn:<22.22}  {a.row.amount:>6}  {price:<24}  {a.describe()}")
         for warning in document.doc.get("warnings") or []:
             _say(f"       WARNING: {warning}")

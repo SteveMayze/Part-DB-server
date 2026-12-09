@@ -184,6 +184,10 @@ Rules:
   2024 company name, VAT 16 %/5 % only for July-December 2020, up to 1 cent per line is rounding; Conrad reads the
   invoice page of delivery-note bundles; parser notes are printed, not written into parts; samples not meant for
   import go into `<Supplier>/not-for-import/` and must be refused. See ADR 0013.
+- 2026-12-09: DigiKey invoices (PI3): invoices only (order confirmations and free re-deliveries refused), MPN but no
+  manufacturer written, a DigiKey entry added by enrichment gets the stock but keeps its prices (the tool's own entry:
+  no product link, one price for quantity 1), categories also from how the description starts
+  (`description_prefixes`). PI2 acceptance met (owner's real apply 2026-12-09). See ADR 0014.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -192,4 +196,5 @@ Rules:
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
-- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0 done 2026-12-07).
+- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI2 done,
+  PI2 applied on the server 2026-12-09; PI3 DigiKey in review).

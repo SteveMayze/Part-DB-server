@@ -27,7 +27,7 @@ def test_no_bare_value_error_is_raised_any_more():
 
 
 def test_every_code_used_in_the_source_is_documented_and_every_documented_code_is_used():
-    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT|FILE|MAPPING|CONFIG)_[A-Z_]+)"', _source()))
+    used = set(re.findall(r'"((?:SUPPLIER|PDF|PDFPLUMBER|FORMAT|CONRAD|REICHELT|DIGIKEY|FILE|MAPPING|CONFIG)_[A-Z_]+)"', _source()))
     assert used - set(CODES) == set()
     assert set(CODES) - used == set()
 

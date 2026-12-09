@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+import digikey_fixtures as dx
 import reichelt_fixtures as rx
 from partdb_invoice_import import cli
 
@@ -28,7 +29,9 @@ def numbers():
     assert urlsplit(URL).hostname in ("127.0.0.1", "localhost"), "only a throw-away Part-DB on this Mac"
     run = random.randrange(1000, 9999)
     return {"doc1": f"I-99{run}1", "doc2": f"I-99{run}2", "spn_a": f"TST {run} 10K", "spn_b": f"TST {run} LED",
-            "spn_c": f"TST {run} 1N4148", "location": f"Integrationstest {run}->Kiste 1"}
+            "spn_c": f"TST {run} 1N4148", "location": f"Integrationstest {run}->Kiste 1",
+            "dk1": f"77{run}01", "dk2": f"77{run}02", "dk_a": f"TST-{run}-1-ND", "dk_b": f"TST-{run}-2-ND",
+            "dk_c": f"TST-{run}-3-ND"}
 
 
 @pytest.fixture(scope="module")
@@ -62,9 +65,20 @@ def pdfs(numbers, tmp_path_factory):
         warenwert_gross="6,50", warenwert_net="5,46",
         # PI2: the overlapping document is one of the forms found on the real samples
         language="en", joined_heading=True, net_split=True, supplier_line="reichelt elektronik GmbH")
-    paths = {"first": folder / "first.pdf", "second": folder / "second.pdf"}
-    paths["first"].write_bytes(first)
-    paths["second"].write_bytes(second)
+    # PI3: DigiKey, the oldest layout with its quirks (quantity joined to the part number, a tracking line printed
+    # over an item row, shipping), then the newest layout with the MPN, overlapping one part.
+    dk_first = dx.make_invoice_pdf(
+        [dx.line(numbers["dk_a"], "RES SMD 10K OHM 1% 1/8W 0805", 100, "0.01350"),
+         dx.line(numbers["dk_b"], "CAP CER 100NF 50V X7R 0603", 50, "0.02200")],
+        layout="D1", invoice_no=numbers["dk1"], date="13-JAN-2030", charges=[("Versandkosten", "18.00")],
+        overprint_line=2)
+    dk_second = dx.make_invoice_pdf(
+        [dx.line(numbers["dk_a"], "RES SMD 10K OHM 1% 1/8W 0805", 200, "0.01200", mfg="Example Resistors / RX-10K"),
+         dx.line(numbers["dk_c"], "DIODE GEN PURP 100V 200MA SOD123", 10, "0.09000", mfg="Example Diodes / DX-4148")],
+        layout="D3", invoice_no=numbers["dk2"], date="14-JAN-2030")
+    paths = {name: folder / f"{name}.pdf" for name in ("first", "second", "dk_first", "dk_second")}
+    for name, data in (("first", first), ("second", second), ("dk_first", dk_first), ("dk_second", dk_second)):
+        paths[name].write_bytes(data)
     return paths
 
 
@@ -74,8 +88,8 @@ def _api():
     return PartDB(URL, Path(TOKEN_FILE).read_text(encoding="utf-8").strip(), urllib_transport())
 
 
-def _part(api, spn):
-    supplier = api.find_by_name("suppliers", "Reichelt")
+def _part(api, spn, supplier_name="Reichelt"):
+    supplier = api.find_by_name("suppliers", supplier_name)
     orders = api.orderdetails_for(supplier, spn)
     return [api.get(o["part"] if isinstance(o["part"], str) else o["part"]["@id"]) for o in orders]
 
@@ -120,6 +134,34 @@ def test_4_overlapping_document_adds_stock(capsys, run_cli, pdfs, numbers):
         [f"Invoice {numbers['doc1']}", f"Invoice {numbers['doc2']}"]
     assert all(a.get("private") for a in part["attachments"] if isinstance(a, dict))
     assert len(_part(api, numbers["spn_c"])) == 1
+
+
+def test_6_digikey_oldest_layout_applies_and_is_refused_again(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["dk_first"])
+    assert code == 0 and out.count("NEW part") == 2, out
+    assert "NOTE: Versandkosten 18.00 (Kosten, kein Teil)." in out
+    code, out = run_cli(capsys, "apply", pdfs["dk_first"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (part,) = _part(api, numbers["dk_b"], "DigiKey")
+    assert [lot["amount"] for lot in part["partLots"]] == [50]
+    assert f"doc:{numbers['dk1']}" in part["tags"]
+    code, out = run_cli(capsys, "apply", pdfs["dk_first"], "--yes")
+    assert code == 2 and "ALREADY APPLIED" in out
+
+
+def test_7_digikey_newest_layout_adds_stock_and_brings_the_mpn(capsys, run_cli, pdfs, numbers):
+    code, out = run_cli(capsys, "plan", pdfs["dk_second"])
+    assert code == 0 and "ADD STOCK to lot" in out and out.count("NEW part") == 1, out
+    code, out = run_cli(capsys, "apply", pdfs["dk_second"], "--yes")
+    assert code == 0, out
+    api = _api()
+    (part,) = _part(api, numbers["dk_a"], "DigiKey")  # still one part
+    assert [lot["amount"] for lot in part["partLots"]] == [300]
+    (diode,) = _part(api, numbers["dk_c"], "DigiKey")
+    assert (diode["name"], diode["manufacturer_product_number"]) == ("DX-4148", "DX-4148")
+    category = diode["category"] if isinstance(diode["category"], str) else diode["category"]["@id"]
+    assert api.get(category)["full_path"] in ("Semiconductors → Diodes", "Semiconductors->Diodes")
 
 
 # --------------------------------------------------------------------------- stage 1: the CSV route (phase I6)

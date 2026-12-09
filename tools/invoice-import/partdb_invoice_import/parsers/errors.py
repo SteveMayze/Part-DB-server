@@ -63,6 +63,22 @@ CODES: dict[str, str] = {
     "REICHELT_CHECK_A": "Line totals do not add up to the gross \"Warenwert\" (more than 1 cent per line apart).",
     "REICHELT_CHECK_B": "Line total / quantity does not match the printed unit price.",
     "REICHELT_CHECK_C": "The derived net total differs from the net \"Warenwert\".",
+    # DigiKey errors
+    "DIGIKEY_NOT_DIGIKEY": "The document is not from DigiKey.",
+    "DIGIKEY_UNSUPPORTED_DOCUMENT_TYPE": "DigiKey document is not an invoice (order confirmations and credit notes are not read).",
+    "DIGIKEY_CORRECTION_SHIPMENT": "DigiKey re-delivery of parts missing from an earlier invoice (no payment due): its parts are counted on that invoice.",
+    "DIGIKEY_FOREIGN_CURRENCY": "The DigiKey invoice is not in EUR.",
+    "DIGIKEY_NO_DOCUMENT_NUMBER": "DigiKey invoice number not found.",
+    "DIGIKEY_NO_DOCUMENT_DATE": "DigiKey invoice date not found.",
+    "DIGIKEY_LAYOUT_UNKNOWN": "Unknown DigiKey invoice layout.",
+    "DIGIKEY_LINE_UNREADABLE": "Shipped quantity and part number of a DigiKey line could not be separated.",
+    "DIGIKEY_NO_LINES": "No lines with a shipped quantity could be read from the DigiKey invoice.",
+    "DIGIKEY_NO_TOTALS": "Subtotal, VAT or total of the DigiKey invoice not found.",
+    "DIGIKEY_UNSUPPORTED_VAT": "The VAT rate is neither 19% nor 7% (16% or 5% only for invoices dated July to December 2020).",
+    # DigiKey warnings (self checks)
+    "DIGIKEY_CHECK_A": "Line amounts + shipping do not add up to the subtotal.",
+    "DIGIKEY_CHECK_B": "Quantity x unit price does not match the line amount.",
+    "DIGIKEY_CHECK_C": "Taxable amount x rate does not match the VAT, or subtotal + VAT does not match the total.",
 }
 
 
