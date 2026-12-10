@@ -7,6 +7,8 @@
 # prepares it (admin password, an `importer` user in group "users" with API access, an Edit token), then runs
 #   1. the tool's own tests (golden CSV files and the unit tests),
 #   2. the live tests: CSV import through "Tools -> Import parts" and plan/apply through the API,
+#   3. the part-import web app (PI10): its image is built on this Mac and run as on the server, then login, upload,
+#      plan and apply through it (deploy/part-import/bin/container-test.sh),
 # and removes the container again, also when a step fails. Secrets stay in a private temporary folder that is
 # deleted at the end; nothing is printed. Exit code 0 = the image keeps the contract.
 set -euo pipefail
@@ -28,6 +30,7 @@ case "$image" in
 esac
 
 [ -x "$tool/.venv/bin/python" ] || { echo "First: make -C tools/invoice-import venv"; exit 2; }
+[ -x "$root/deploy/podman/.venv-infra/bin/ansible-playbook" ] || { echo "First: make -C deploy/podman ansible-setup"; exit 2; }
 podman info >/dev/null 2>&1 || { echo "Podman is not running: podman machine start"; exit 2; }
 if podman container exists "$name"; then
   echo "A container $name exists already (an earlier run was interrupted?). Remove it: podman rm -f $name"; exit 2
@@ -44,10 +47,12 @@ trap cleanup EXIT
 
 echo "== image: $image"
 podman pull -q "$image" >/dev/null
+# TRUSTED_HOSTS as on the server: Part-DB refuses every other host name, also its own container name (found in PI9).
 # Read-only with the same memory folders as the server (P7, ADR 0010): a new version that writes elsewhere fails here.
 podman run -d --name "$name" -p "127.0.0.1:$port:80" -v /var/www/html/var/db \
   --read-only --tmpfs /var/www/html/var:rw,mode=0755,U,size=256m --tmpfs /var/lib/php/sessions:rw,mode=1733,size=64m \
   -e APP_ENV=docker \
+  -e TRUSTED_HOSTS='^(localhost|127[.]0[.]0[.]1|server[.]example[.]internal)$' \
   -e DATABASE_URL='sqlite:///%kernel.project_dir%/var/db/app.db' \
   -e DB_AUTOMIGRATE=true \
   -e DEFAULT_LANG=en -e DEFAULT_TIMEZONE=Europe/Berlin -e BASE_CURRENCY=EUR \
@@ -75,4 +80,7 @@ make -s -C "$tool" test
 echo "== 2. live tests against $image"
 PARTDB_TEST_URL="$url" PARTDB_TEST_TOKEN_FILE="$work/importer-token" PARTDB_TEST_ADMIN_PASSWORD_FILE="$work/admin-password" \
   "$tool/.venv/bin/python" -m pytest -q -m partdb --rootdir "$tool" "$tool/tests"
+echo "== 3. the part-import web app in its container against $image"
+PART_IMPORT_TEST_PARTDB_CONTAINER="$name" PART_IMPORT_TEST_PARTDB_URL="$url" \
+  PART_IMPORT_TEST_PARTDB_TOKEN_FILE="$work/importer-token" "$root/deploy/part-import/bin/container-test.sh"
 echo "== CONTRACT OK: $image"

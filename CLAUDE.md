@@ -203,14 +203,15 @@ Rules:
   versions, read-only, no capabilities, user 10001, secrets as files, independent of Part-DB. See ADR 0017.
 - 2026-12-10: part-import rollout (PI8/PI9): gateway route deployed first (owner); the app reaches Part-DB over the
   internal network but sends its public host name, because of Part-DB's `TRUSTED_HOSTS`. See ADR 0017, addendum.
+- 2026-12-10: PI9 acceptance met (owner's real import in the browser, banner seen, reboot). PI10: a Part-DB upgrade is
+  checked against the web app's container too; web app upgrades go through a pull request like Part-DB's. See ADR 0017.
 
-## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
+## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
 - Deployment plan P0-P7 done. Part-DB **v2.21.3** (digest pinned in `deploy/podman/group_vars/all.yml`) runs rootless
   and read-only at `https://<server-host>/part-db/` with the shared PostgreSQL 17. Nightly files backup at 02:45,
   restore drill, guided upgrades (`docs/fork/upgrade.md`).
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
-- Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI6 done; PI0-PI5
-  applied on the server 2026-12-09; PI7 and PI8 done; PI9 first
-  deployment in progress).
+- part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
+- Open follow-ups: see the close-out files. No phase is in progress.

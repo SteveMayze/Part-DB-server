@@ -14,7 +14,7 @@ ANSIBLE_LOCAL := $(ANSIBLE_ENV) $(VENV)/bin/ansible-playbook -i $(CURDIR)/invent
 PLAYBOOKS := deploy status rollback render
 
 .PHONY: help check secret-scan lint syntax render render-test container-test lock \
-        build secrets deploy-check deploy status logs start stop restart rollback
+        build secrets deploy-check deploy status logs start stop restart rollback upgrade
 
 help: ## list the targets
 	@grep -E '^[a-z-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -48,6 +48,9 @@ container-test: ## build the image on this Mac and run it read-only, no capabili
 
 lock: ## recompute requirements.lock in the pinned base image (then review the diff, commit, build)
 	@$(BIN)/lock.sh
+
+upgrade: ## on this Mac: newest base image and packages, tested, on a branch (REHEARSE=1: put back)
+	@$(BIN)/upgrade.sh $(if $(REHEARSE),--rehearse)
 
 # ---- server (as the service user; no sudo) ------------------------------------------------------------------------
 build: ## build the image of the current commit ON THE SERVER (temporary files on /u01)
