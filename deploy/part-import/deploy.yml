@@ -143,8 +143,11 @@
         name: "{{ service }}"
         state: restarted
         scope: user
-      when: unit.changed or mapping_owner.changed | default(false) or mapping_default.changed | default(false)
-            or active.stdout != 'active'
+      when:
+        - unit.changed or mapping_owner.changed | default(false) or mapping_default.changed | default(false)
+          or active.stdout != 'active'
+        # rehearsing the very first deploy: the unit is not installed, so systemd does not know the service yet
+        - not ansible_check_mode or deployed_now.content is defined
 
     - name: Wait until the health check passes (up to {{ partimport_health_wait_seconds }} s)
       ansible.builtin.command: podman healthcheck run {{ partimport_container_name }}

@@ -201,6 +201,8 @@ Rules:
 - 2026-12-09: PI6 acceptance met (owner used the web app on the Mac with a real Reichelt document). Deployment design
   of part-import (PI7): image built on the server from a commit, Python slim base pinned by digest, locked package
   versions, read-only, no capabilities, user 10001, secrets as files, independent of Part-DB. See ADR 0017.
+- 2026-12-10: part-import rollout (PI8/PI9): gateway route deployed first (owner); the app reaches Part-DB over the
+  internal network but sends its public host name, because of Part-DB's `TRUSTED_HOSTS`. See ADR 0017, addendum.
 
 ## 9. Status (close-out 2026-12-05; details in `docs/prompts/CLOSEOUT-2026-12-05.md`)
 
@@ -210,4 +212,5 @@ Rules:
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
 - Open follow-ups: see the close-out file. Current work: `docs/prompts/PART-IMPORT-PHASES.md` (PI0-PI6 done; PI0-PI5
-  applied on the server 2026-12-09; PI7 deployment files, dry runs only, in review).
+  applied on the server 2026-12-09; PI7 and PI8 done; PI9 first
+  deployment in progress).

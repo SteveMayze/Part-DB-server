@@ -58,3 +58,11 @@ service user, rootless, beside Part-DB, without touching the server yet (dry run
   unit and the server's Quadlet generator dry run without warnings.
 - `make -C deploy/part-import container-test` proves the hardening and the whole flow on the Mac before PI9.
 - Updating the base image or a package is a deliberate change: new digest or `make lock`, PR, `build`, `deploy`.
+
+## Addendum 2026-12-10 (PI8/PI9)
+
+- PI8 order (owner): the gateway route was deployed **first** (502 until the app ran), then PI9.
+- Found in PI9: Part-DB answers only to its public host name (`TRUSTED_HOSTS`, ADR 0005), so every API request to
+  `http://part-db-web:80/` got HTTP 400. The throw-away Part-DB of the tests has no such list. The app now sends the
+  host name of `PART_IMPORT_PARTDB_PUBLIC_URL` as the `Host` header on the internal connection. Rejected: adding
+  `part-db-web` to Part-DB's list (changes and restarts Part-DB for the other app, and loosens its setting).

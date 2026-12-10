@@ -111,7 +111,7 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
     last_sweep = [0.0]
 
     def api(quick: bool = False) -> PartDB:
-        return PartDB(settings.partdb_url, settings.token, probe if quick else send)
+        return PartDB(settings.partdb_url, settings.token, probe if quick else send, host=settings.partdb_host)
 
     def partdb_state() -> tuple[bool, str]:
         """Part-DB reachable and the token accepted? Checked at most every STATUS_TTL seconds; shown as a banner."""
