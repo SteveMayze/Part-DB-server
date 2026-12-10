@@ -26,12 +26,15 @@
           say "user in container" "$(podman exec $c id -u 2>/dev/null)"
           say "memory" "$(podman stats --no-stream --format '{{ '{{' }}.MemUsage{{ '}}' }}' $c 2>&1)"
           say "uploads folder" "$(podman exec $c df -h /uploads 2>/dev/null | awk 'NR>1 {print $3 " of " $2}')"
+          say "reaches Part-DB" "$(podman exec $c python -m partdb_invoice_import.web.health --partdb 2>/dev/null)"
+          started=$(systemctl --user show -p ActiveEnterTimestamp --value --timestamp=unix {{ partimport_unit_name }}.service)
+          say "failed logins" "$(journalctl --user -u {{ partimport_unit_name }}.service --since "$started" -o cat --no-pager 2>/dev/null | grep -c 'login failed') since the last start"
           say "published ports" "$(podman port $c 2>/dev/null | wc -l) (must be 0)"
         else
           say "container" "none"
         fi
         echo "--- images (localhost/part-import-web)"
-        podman images --format '{{ '{{' }}.Tag{{ '}}' }}  {{ '{{' }}.CreatedSince{{ '}}' }}  {{ '{{' }}.Size{{ '}}' }}' {{ partimport_image_repo }} 2>/dev/null | head -5
+        podman images --format '{{ '{{' }}.Tag{{ '}}' }}  id {{ '{{' }}.ID{{ '}}' }}  {{ '{{' }}.CreatedSince{{ '}}' }}  {{ '{{' }}.Size{{ '}}' }}' {{ partimport_image_repo }} 2>/dev/null | head -5
         echo "--- deployed (from {{ partimport_apps_dir }}/DEPLOYED)"
         grep -v '^#' {{ partimport_apps_dir }}/DEPLOYED 2>/dev/null || echo "nothing deployed yet"
         echo "--- listening TCP ports on the server"

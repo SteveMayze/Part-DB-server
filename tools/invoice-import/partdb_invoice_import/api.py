@@ -8,6 +8,7 @@ The token is only put into the Authorization header, never into a message or an 
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import ssl
 import urllib.error
@@ -23,7 +24,15 @@ class ApiError(RuntimeError):
     def __init__(self, method: str, path: str, status: int, detail: str = ""):
         self.method, self.path, self.status, self.detail = method, path, status, detail
         hint = {401: " (token wrong or expired)", 403: " (token level or permissions too low)"}.get(status, "")
+        self._hint = hint
         super().__init__(f"{method} {path} -> HTTP {status}{hint}{': ' + detail if detail else ''}")
+
+    @property
+    def plain(self) -> str:
+        """For the web pages and the status: what happened, without request details (status 0 = no answer at all)."""
+        if self.status == 0:
+            return "Part-DB cannot be reached right now (it may be restarting or being upgraded)."
+        return f"Part-DB refused the request: HTTP {self.status}{self._hint}"
 
 
 def urllib_transport(ca_file: str | None = None, timeout: float = 60.0) -> Transport:
@@ -42,6 +51,8 @@ def urllib_transport(ca_file: str | None = None, timeout: float = 60.0) -> Trans
                 hint = ("; this Mac's Python does not trust the server's certificate: set ca_file in the settings "
                         "(see the README, 'Settings and token')")
             raise ApiError(method, urlsplit(url).path, 0, f"no connection ({exc.reason}){hint}") from None
+        except (OSError, http.client.HTTPException) as exc:  # the connection broke or timed out while waiting
+            raise ApiError(method, urlsplit(url).path, 0, f"no answer ({type(exc).__name__})") from None
 
     return send
 

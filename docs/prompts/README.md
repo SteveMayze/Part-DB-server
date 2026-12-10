@@ -9,6 +9,7 @@
 | `INVOICE-IMPORT-PHASES.md` | The plan for the PDF import: phases I0 to I7, one Claude Code session per phase. |
 | `PART-IMPORT-PHASES.md` | Phase I7 in detail: more suppliers and the `part-import` web app, phases PI0 to PI10. |
 | `GATEWAY-REQUEST-PART-IMPORT.md` | What the gateway must do for the web app (route `/part-import/`, home-page entry). Pasted into a session there (PI8). |
+| `CLOSEOUT-2026-12-05.md`, `CLOSEOUT-2026-12-10.md` | What runs and what is still open, after P0-P7 and after PI0-PI10. |
 
 Start each session with: "Read CLAUDE.md, then do phase Pn of docs/prompts/PART-DB-PODMAN-PHASES.md."
 For the PDF import: "Read CLAUDE.md, then do phase In of docs/prompts/INVOICE-IMPORT-PHASES.md."

@@ -12,7 +12,10 @@ py="$root/tools/invoice-import/.venv/bin/python"
 image=localhost/part-import-web:pi7-test
 name=pi7-part-import
 net=pi7-test
-spike=partdb-spike
+# The Part-DB to test against: the throw-away one, or the one the contract check started (invoice-import-contract.sh).
+spike=${PART_IMPORT_TEST_PARTDB_CONTAINER:-partdb-spike}
+partdb_url=${PART_IMPORT_TEST_PARTDB_URL:-http://127.0.0.1:8089/}
+token_file=${PART_IMPORT_TEST_PARTDB_TOKEN_FILE:-$root/local/spike/api-token}
 port=8092
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
@@ -42,7 +45,7 @@ podman build --quiet --tag "$image" --file "$ctx/deploy/part-import/Containerfil
 
 echo "secrets (test values only): the throw-away token, a random password, a random key"
 password=$("$py" -c "import secrets; print(secrets.token_urlsafe(18))")
-podman secret create "pi7-partdb-token" - <"$root/local/spike/api-token" >/dev/null
+podman secret create "pi7-partdb-token" - <"$token_file" >/dev/null
 PW="$password" "$py" -c "import os; from werkzeug.security import generate_password_hash as g; print(g(os.environ['PW']), end='')" \
   | podman secret create "pi7-password-hash" - >/dev/null
 "$py" -c "import secrets; print(secrets.token_urlsafe(48), end='')" | podman secret create "pi7-secret-key" - >/dev/null
@@ -90,9 +93,11 @@ podman exec "$name" sh -c 'touch /uploads/x && rm /uploads/x' >/dev/null 2>&1 &&
 [ "$(podman exec "$name" sh -c 'stat -c %a /run/secrets/partdb-token')" = 400 ] && ok "secret files readable by the app user only" || bad "secret files readable by the app user only"
 podman exec "$name" sh -c 'env' | grep -qiE 'tcp_|scrypt:|pbkdf2:' && bad "no secret value in the environment" || ok "no secret value in the environment"
 
+[ "$(podman exec "$name" python -m partdb_invoice_import.web.health --partdb 2>/dev/null)" = yes ] && ok "reaches Part-DB by its internal address" || bad "reaches Part-DB by its internal address"
+
 echo "the pages through the container (as the gateway will call them):"
 PART_IMPORT_TEST_URL="http://127.0.0.1:$port" PART_IMPORT_TEST_PASSWORD="$password" \
-PART_IMPORT_TEST_PARTDB="http://127.0.0.1:8089/" PART_IMPORT_TEST_TOKEN_FILE="$root/local/spike/api-token" \
+PART_IMPORT_TEST_PARTDB="$partdb_url" PART_IMPORT_TEST_TOKEN_FILE="$token_file" \
   "$py" "$here/bin/container-test.py" || fail=1
 
 echo "after the test:"

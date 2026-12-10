@@ -418,3 +418,52 @@ def test_part_db_is_asked_by_its_public_name_over_the_internal_address(tmp_path)
     assert seen and all(hosts == ["server.example.internal"] for _, hosts in seen)
     assert ("/api/tokens/current", ["server.example.internal"]) in seen
     assert "refused the request" not in page and "cannot be reached" not in page
+
+
+def test_plan_while_part_db_is_down_says_so_plainly(setup):
+    app, backend, _, settings, _ = setup
+    client = app.test_client()
+    _login(client)
+    assert _upload(client).status_code == 302
+    backend.down = True
+    response = client.get("/plan")
+    page = response.get_data(as_text=True)
+    assert response.status_code == 422 and "Part-DB cannot be reached right now" in page
+    assert "HTTP 0" not in page and "Part-DB answered" not in page
+    assert _batches(settings) == []
+
+
+def test_a_connection_that_breaks_counts_as_not_reachable():
+    """Part-DB stopping in the middle of a request: no raw Python error (which would be an HTTP 500 page)."""
+    import socket
+    import threading
+
+    from partdb_invoice_import.api import urllib_transport
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+
+    def hang_up():
+        connection, _ = listener.accept()
+        connection.recv(1000)
+        connection.close()
+
+    threading.Thread(target=hang_up, daemon=True).start()
+    with pytest.raises(ApiError) as caught:
+        urllib_transport(timeout=5.0)("GET", f"http://127.0.0.1:{listener.getsockname()[1]}/api", {}, None)
+    listener.close()
+    assert caught.value.status == 0 and "cannot be reached" in caught.value.plain
+
+
+def test_status_check_of_part_db(setup, capsys):
+    from partdb_invoice_import.web.health import partdb
+
+    _, backend, _, settings, _ = setup
+    assert partdb(settings, backend) == 0 and capsys.readouterr().out == "yes\n"
+    backend.down = True
+    assert partdb(settings, backend) == 1
+    assert capsys.readouterr().out.startswith("NO: Part-DB cannot be reached")
+    assert partdb(settings, lambda *a: (401, b"{}")) == 1
+    out = capsys.readouterr().out
+    assert "HTTP 401 (token wrong or expired)" in out and TOKEN not in out and "example" not in out

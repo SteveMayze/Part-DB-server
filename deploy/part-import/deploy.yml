@@ -158,6 +158,13 @@
       changed_when: false
       when: not ansible_check_mode
 
+    - name: Does the app reach Part-DB? (a "NO" does not fail the deploy; the app runs without Part-DB)
+      ansible.builtin.command: podman exec {{ partimport_container_name }} python -m partdb_invoice_import.web.health --partdb
+      register: reaches_partdb
+      changed_when: false
+      failed_when: false
+      when: not ansible_check_mode
+
     - name: Note the image ID
       ansible.builtin.command: podman image inspect --format '{{ '{{' }}.Id{{ '}}' }}' {{ image_ref }}
       register: image_id
@@ -181,5 +188,6 @@
       ansible.builtin.debug:
         msg:
           - "part-import {{ partimport_image_tag }} is {{ 'healthy' if not ansible_check_mode else 'not started (rehearsal)' }}."
-          - "Address (once the gateway route exists, PI8): https://{{ partdb_public_host }}{{ partimport_prefix }}/"
+          - "Address: https://{{ partdb_public_host }}{{ partimport_prefix }}/"
+          - "Reaches Part-DB: {{ reaches_partdb.stdout | default('not checked (rehearsal)', true) }}"
           - "Mapping: {{ 'local/invoice-import-map.yaml' if owner_mapping | bool else 'the defaults' }}"

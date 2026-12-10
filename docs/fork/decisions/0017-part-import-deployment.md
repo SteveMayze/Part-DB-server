@@ -66,3 +66,13 @@ service user, rootless, beside Part-DB, without touching the server yet (dry run
   `http://part-db-web:80/` got HTTP 400. The throw-away Part-DB of the tests has no such list. The app now sends the
   host name of `PART_IMPORT_PARTDB_PUBLIC_URL` as the `Host` header on the internal connection. Rejected: adding
   `part-db-web` to Part-DB's list (changes and restarts Part-DB for the other app, and loosens its setting).
+
+## Addendum 2026-12-10 (PI10)
+
+- PI9 acceptance met (owner: real import in the browser, banner while Part-DB was stopped, reboot).
+- The contract check before a Part-DB upgrade also builds the web app's image and drives it against the new Part-DB,
+  which now runs with the server's `TRUSTED_HOSTS`, so the PI9 problem would be found on the Mac.
+- `make upgrade` prepares a tested branch and stops; build and deploy follow the merge. The plan said it also deploys:
+  that would put unreviewed versions on the server.
+- `make status` asks Part-DB from inside the container (`web.health --partdb`) and counts failed logins in the journal
+  since the last start. The container's own health check stays independent of Part-DB.

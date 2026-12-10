@@ -16,7 +16,7 @@ as Part-DB (`local/inventory.ini`, `local/vars.yml`).
 | Secrets (Podman secrets, mounted as files readable only by the app) | `part-import-partdb-token`, `part-import-password-hash`, `part-import-secret-key` |
 | Folder | `/u01/apps/part-import`: `DEPLOYED` (what runs, and the previous image), `mapping.yaml`, `build-tmp/` (temporary build files). **No data folder, no backup**: the app keeps no data |
 | Uploads | a memory folder (tmpfs, 160 MB) inside the container, only between plan and apply; gone at every restart |
-| Address | `https://<server-host>/part-import/` once the gateway's route exists (phase PI8, `docs/prompts/GATEWAY-REQUEST-PART-IMPORT.md`) |
+| Address | `https://<server-host>/part-import/` (the route belongs to the gateway: `docs/prompts/GATEWAY-REQUEST-PART-IMPORT.md`) |
 
 Hardening, all checked by `make check` on the rendered unit and by `make container-test` on a running container:
 read-only image files, **no Linux capabilities at all** (a Python web server on port 8000 needs none), no new
@@ -61,16 +61,31 @@ the `/u01` mount guard. It does not depend on Part-DB: stopping either one does 
    health check. Normal end: `part-import <commit> is healthy.`
 
 4. **Status**: `make -C deploy/part-import status` (read only): secrets (names only), service, container,
-   read-only, capabilities (`0000000000000000`), user, memory, uploads folder, published ports (0), images,
-   `DEPLOYED`.
+   read-only, capabilities (`0000000000000000`), user, memory, uploads folder, `reaches Part-DB` (`yes`, or `NO:` and
+   the reason), failed logins since the last start, published ports (0), images, `DEPLOYED`.
 
 ## Updating
 
 After a change is merged into `deploy`: `git switch deploy && git pull`, then `make -C deploy/part-import build`
 and `make -C deploy/part-import deploy`. The previous image stays on the server for a rollback.
 
-When Part-DB is upgraded (`docs/fork/upgrade.md`), the app needs nothing: it talks to Part-DB only through the API,
-which `make -C deploy/podman invoice-import-contract` checks before every Part-DB upgrade.
+When Part-DB is upgraded (`docs/fork/upgrade.md`), the app needs nothing: `make -C deploy/podman upgrade` first runs
+the app's container against the new Part-DB on the Mac (login, upload, plan, apply) and stops if that fails.
+
+## Upgrading: newer Python and packages
+
+Do this every few months, for security fixes. It needs Podman on the Mac (`podman machine start`).
+
+1. **Rehearse** (changes nothing): `make -C deploy/part-import upgrade REHEARSE=1`. It looks up the newest Python 3.13
+   image and packages, then runs all tests; about four minutes. Normal end: `REHEARSAL OK. Nothing was changed.`
+2. **Prepare**, on the clean `deploy` branch: `make -C deploy/part-import upgrade`. The same, plus one commit on a branch
+   `upgrade/part-import-<date>`. If it says `NOTHING NEW`, you are done.
+3. Push, open the pull request in the fork and merge it (the commands are printed), then `git switch deploy && git pull`.
+4. `make -C deploy/part-import build deploy-check`, then `make -C deploy/part-import deploy` and `status`.
+
+If the new image misbehaves: `make -C deploy/part-import rollback` (next section). If a test fails in step 1 or 2,
+nothing is changed; the name of the failed test says what broke. A new Python series (3.14) is a manual change of the
+`Containerfile`.
 
 ## Roll back
 

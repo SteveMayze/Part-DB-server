@@ -122,10 +122,7 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
             api(quick=True).token_info()
             ok, message = True, ""
         except ApiError as exc:
-            ok = False
-            message = ("Part-DB cannot be reached right now (it may be restarting or being upgraded)."
-                       if exc.status == 0 else f"Part-DB refused the request: HTTP {exc.status}"
-                       + (" (token wrong or expired)" if exc.status == 401 else ""))
+            ok, message = False, exc.plain
         except Exception:  # noqa: BLE001 - the banner must never break a page
             ok, message = False, "Part-DB cannot be reached right now."
         with status_lock:
@@ -256,7 +253,7 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
         try:
             return make_plan(api(), docs, mapping, location=batch.location), None
         except ApiError as exc:
-            return None, {"text": f"Part-DB answered: {exc}"}
+            return None, {"text": exc.plain if exc.status == 0 else f"Part-DB answered: {exc}"}
 
     def plan_page(plan: Plan, batch, note: str = ""):
         documents = [{"doc_no": d.doc_no, "file": d.pdf.name, "already": len(d.already_applied),
@@ -315,7 +312,8 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
             batch.delete()
             session.pop("batch", None)
             log.warning("apply stopped: HTTP %s", exc.status)
-            return render_template("applied.html", ok=False, said=said, error=str(exc), parts=[], tags=[]), 502
+            return render_template("applied.html", ok=False, said=said, error=exc.plain if exc.status == 0 else str(exc),
+                                   parts=[], tags=[]), 502
         batch.delete()
         session.pop("batch", None)
         log.info("apply: %d part(s) written", len(touched))

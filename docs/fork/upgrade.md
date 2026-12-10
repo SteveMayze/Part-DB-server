@@ -33,7 +33,8 @@ structure for the new version; it runs once, during the deploy, after a fresh da
      command uses it; an older one cannot dump a newer server;
    - the **invoice-import contract check**: a throw-away Part-DB from the new image on this Mac (port 8091, removed
      at the end), with an `importer` user set up exactly as the import routine says, the tool's tests, a CSV import
-     through "Tools -> Import parts" and plan/apply through the API. The copy is read-only like the server's
+     through "Tools -> Import parts" and plan/apply through the API; then the **part-import web app** is built and run
+     in its container against that copy (login, upload, plan, apply). The copy is read-only like the server's
      (P7), so a version that writes somewhere new fails here. **Upgrade only if it passes.** If it fails, the
      test name says what changed (an import column, an API field, a permission): fix the tool on a branch first, or
      stay on the current version.
@@ -62,7 +63,8 @@ structure for the new version; it runs once, during the deploy, after a fresh da
    - in the browser: log in, open a part with an attachment (the invoice PDF opens), create and delete a test part;
    - `make -C deploy/podman logs N=200`: no errors since the restart, in particular no "Read-only file system"
      (the container is read-only since P7; `deployment.md`, "Hardening");
-   - the invoice import: `plan` on an already applied document says `ALREADY APPLIED` (reads only).
+   - the invoice import: `plan` on an already applied document says `ALREADY APPLIED` (reads only);
+   - the web app: `make -C deploy/part-import status` shows `reaches Part-DB yes`.
 
 ## Rollback
 
