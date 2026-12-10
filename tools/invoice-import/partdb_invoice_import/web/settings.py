@@ -2,6 +2,8 @@
 
     PART_IMPORT_PARTDB_URL            Part-DB's address for the API, e.g. http://part-db-web:80/ (internal network)
     PART_IMPORT_PARTDB_PUBLIC_URL     Part-DB's address in the browser, for links, e.g. https://<server-host>/part-db/
+                                      Its host name is also sent to PART_IMPORT_PARTDB_URL as the Host header:
+                                      Part-DB answers only to its public name (TRUSTED_HOSTS)
                                       (default: PART_IMPORT_PARTDB_URL)
     PART_IMPORT_TOKEN_FILE            file with the API token of the Part-DB user `importer`
     PART_IMPORT_PASSWORD_HASH_FILE    file with the admin password hash (make it with: python -m
@@ -51,6 +53,11 @@ class WebSettings:
     trusted_proxies: tuple = ()
     cookie_secure: bool = True
     ca_file: str | None = None
+
+    @property
+    def partdb_host(self) -> str:
+        """The Host header for API requests: Part-DB's public name, also over the internal address."""
+        return urlsplit(self.public_url).netloc
 
     def trusts(self, address: str | None) -> bool:
         try:

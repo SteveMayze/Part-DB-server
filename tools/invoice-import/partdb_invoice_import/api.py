@@ -65,7 +65,10 @@ def tag_list(tags: str | None) -> list[str]:
 
 
 class PartDB:
-    def __init__(self, base_url: str, token: str, transport: Transport):
+    def __init__(self, base_url: str, token: str, transport: Transport, host: str = ""):
+        """`host`: the Host header to send when base_url is an internal address that Part-DB does not answer to
+        (its TRUSTED_HOSTS lists only the public name; anything else gets HTTP 400)."""
+        self._host = host
         self._base = base_url if base_url.endswith("/") else base_url + "/"
         parts = urlsplit(self._base)
         self._origin = f"{parts.scheme}://{parts.netloc}"
@@ -84,6 +87,8 @@ class PartDB:
 
     def request(self, method: str, path: str, data: dict | None = None, ok: Iterable[int] = (200, 201, 204)) -> Any:
         headers = {"Authorization": f"Bearer {self._token}", "Accept": "application/ld+json"}
+        if self._host:
+            headers["Host"] = self._host
         body = None
         if data is not None:
             headers["Content-Type"] = "application/merge-patch+json" if method == "PATCH" else "application/ld+json"

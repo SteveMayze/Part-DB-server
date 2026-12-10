@@ -1,6 +1,6 @@
 #!/bin/bash
 # Small commands on the server as the service user, over SSH. No sudo. Used by the Makefile:
-#   remote.sh logs [N]          last N lines of the app's journal (IP addresses replaced by <ip>)
+#   remote.sh logs [N]          last N lines of the app's journal (without the host name; IP addresses: <ip>)
 #   remote.sh start|stop|restart
 #   remote.sh dryrun FILE       Quadlet generator dry run of a rendered unit (in a temporary folder, removed afterwards)
 #   remote.sh build TAG         build the image localhost/part-import-web:TAG from the committed files (git archive)
@@ -29,7 +29,7 @@ send_script() {
 case "${1:-}" in
   logs)
     n=${2:-100}; [[ "$n" =~ ^[0-9]+$ ]] || { echo "N must be a number"; exit 1; }
-    ssh "$target" "$env journalctl --user -u $unit.service -n $n --no-pager -o short-iso" \
+    ssh "$target" "$env journalctl --user -u $unit.service -n $n --no-pager --no-hostname -o short-iso" \
       | sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g'
     ;;
   start|stop|restart)

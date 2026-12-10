@@ -376,3 +376,45 @@ def test_upload_store_timeout_on_read_and_by_sweep(tmp_path):
     third.save()
     assert store.sweep() == 1 and second.folder.exists() and not third.folder.exists()
     assert store.get("../etc") is None
+
+
+# --------------------------------------------------------------------------- Part-DB over the internal address
+
+
+def test_part_db_is_asked_by_its_public_name_over_the_internal_address(tmp_path):
+    """Part-DB's TRUSTED_HOSTS lists only its public name: any other Host header gets HTTP 400 (found in PI9).
+    A real HTTP server, because urllib must really send the header."""
+    import http.server
+    import threading
+
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get_all("Host")))
+            good = self.headers["Host"] == "server.example.internal"
+            self.send_response(200 if good else 400)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        auth.reset_failures()
+        settings = WebSettings(partdb_url=f"http://127.0.0.1:{server.server_port}/",
+                               public_url="https://server.example.internal/part-db/", token=TOKEN,
+                               password_hash=HASH, secret_key="k" * 40, upload_dir=tmp_path, cookie_secure=False)
+        app = create_app(settings)
+        app.test_client_class = PrefixClient
+        client = app.test_client()
+        _login(client)
+        page = client.get("/").get_data(as_text=True)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen and all(hosts == ["server.example.internal"] for _, hosts in seen)
+    assert ("/api/tokens/current", ["server.example.internal"]) in seen
+    assert "refused the request" not in page and "cannot be reached" not in page
