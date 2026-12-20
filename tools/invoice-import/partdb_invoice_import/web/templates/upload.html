@@ -2,7 +2,7 @@
 {% block title %}Upload{% endblock %}
 {% block main %}
 <h1>Upload supplier documents</h1>
-<p>Invoices (Conrad, DigiKey, ELV, Mouser) or Reichelt order confirmations, as PDF. Nothing is written to Part-DB
+<p>Invoices (Conrad, DigiKey, ELV, Mouser), Reichelt order confirmations or Conrad order-confirmation e-mails up to 20 July 2020, as PDF. Nothing is written to Part-DB
 until you apply the plan.</p>
 <form method="post" action="{{ url_for('receive') }}" enctype="multipart/form-data" class="stack">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

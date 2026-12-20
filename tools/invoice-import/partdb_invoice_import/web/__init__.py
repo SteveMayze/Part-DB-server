@@ -27,7 +27,7 @@ from ..csv_export import apply_skip_list
 from ..importer import Plan, apply_plan, make_plan
 from ..mapping import load_mapping
 from ..parsers.errors import CODES, ParserError
-from ..reading import SUPPLIER_CHOICES, read_document
+from ..reading import SUPPLIER_CHOICES, check_batch, read_document
 from ..report import SUMMARY_HEADER, SUMMARY_NUMERIC, apply_problems, plan_lines, summary_table
 from . import auth
 from .settings import UPLOAD_FILES, UPLOAD_LIMIT, UPLOAD_TIMEOUT, WebSettings, load_web_settings
@@ -250,6 +250,10 @@ def create_app(settings: WebSettings | None = None, transport: Transport | None 
         numbers = [str(d["invoice_no"]) for d, _ in docs]
         if len(set(numbers)) != len(numbers):
             return None, {"text": "The same document was uploaded twice."}
+        try:
+            check_batch([d for d, _ in docs])
+        except ParserError as exc:
+            return None, {"text": f"{exc.code}: {exc} ({CODES.get(exc.code, '')})"}
         try:
             return make_plan(api(), docs, mapping, location=batch.location), None
         except ApiError as exc:

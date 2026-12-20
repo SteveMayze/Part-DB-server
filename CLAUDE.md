@@ -205,6 +205,13 @@ Rules:
   internal network but sends its public host name, because of Part-DB's `TRUSTED_HOSTS`. See ADR 0017, addendum.
 - 2026-12-10: PI9 acceptance met (owner's real import in the browser, banner seen, reboot). PI10: a Part-DB upgrade is
   checked against the web app's container too; web app upgrades go through a pull request like Part-DB's. See ADR 0017.
+- 2026-12-20: Conrad order-confirmation e-mails (CO0): accepted up to Bestelleingang 2020-07-20 as layout C; 19 % VAT
+  assumed; Conrad skip list and 0.00 lines skipped; vouchers as a note; `Set(s)` as ordered with "(Set)"; an article
+  already in Part-DB or earlier in the run is skipped (`SKIPPED (exists)`), the invoice of the same order wins;
+  private PDF copy per new part. Plan: `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`. See ADR 0018.
+- 2026-12-20: After CO0 (owner): confirmation number `BE-<Bestellnummer>`; notes stay in the plan only; CSV route
+  out of scope for the back-fill; skip list groups A, B and C (51 of 111 sample lines); the unsupported-type refusal
+  stops quoting the page's first line. See ADR 0018, addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
@@ -214,4 +221,6 @@ Rules:
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
 - part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
-- Open follow-ups: see the close-out files. No phase is in progress.
+- Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0 and CO1 done (layout C,
+  ADR 0018); CO2 (owner's acceptance with real e-mails) open.
+- Open follow-ups: see the close-out files.

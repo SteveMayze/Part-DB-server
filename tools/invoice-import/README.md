@@ -10,7 +10,8 @@ you already have. Using stage 2 on the server is phase I6.
 
 | Supplier | Document | Parser |
 |---|---|---|
-| Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions); also a PDF that starts with a delivery note and holds the invoice on a later page (only the invoice is read) | `partdb_invoice_import/parsers/conrad.py` |
+| Conrad | invoice ("Rechnung"), layout A (text) and layout B (word positions); also a PDF that starts with a delivery note and holds the invoice on a later page (only the invoice is read); and the **order-confirmation e-mail**
+"Ihre Bestelleingangsbestätigung" saved as PDF (layout C), for orders up to 2020-07-20 only (ADR 0018) | `partdb_invoice_import/parsers/conrad.py` |
 | Reichelt | order confirmation, German ("Eingangsbestätigung der Bestellung") or English ("Confirmation of receipt of the order"), number `I-...`; Reichelt sends no PDF invoice | `partdb_invoice_import/parsers/reichelt.py` |
 | ELV | invoice ("Rechnung", EUR) in the layouts of 2013-2017 (E1, net prices, one variant gross) and since 2021 (E2, gross prices); kits and lines on the skip list are not imported | `partdb_invoice_import/parsers/elv.py` |
 | Mouser | original invoice ("Originalrechnung / Original Invoice", EUR, net prices) in the layouts of 2022-2023 (M1) and since 2026 (M2, with a tariff total); with manufacturer part number | `partdb_invoice_import/parsers/mouser.py` |
@@ -41,6 +42,19 @@ left out by the **skip list** of the mapping (`skip_keywords`, see below). Skipp
 `SKIPPED (kit)` or `SKIPPED (not a part: <word>)` in `csv` and `plan` and still count in the totals check. An ELV
 invoice may therefore have no part to import at all. ELV has no info provider in Part-DB, so ELV parts are not
 enriched by article number.
+
+Conrad order-confirmation e-mails (layout C, ADR 0018): until July 2020 Conrad sent no PDF invoice, only the e-mail
+"Ihre Bestelleingangsbestätigung Nr. ...". Saved from Apple Mail as PDF, it is read from the table head
+(`Menge Artikel Bezeichnung Einzelpreis Summe`) to `Gesamtpreis`; the mail header and the terms pages are ignored.
+Both money formats are read (`0,33 €` until 2017, `EUR 0.51` later; one per document). The document number is
+`BE-<Bestellnummer>` (tag `doc:BE-...`), so it never equals an invoice number; the date is the Bestelleingang.
+Prices are gross and become net with an **assumed 19 %** (a note says so); vouchers are a note, not spread over the
+lines. A `Set(s)` line keeps the number of sets and gets ` (Set)` in its description. Lines with total 0.00
+(`SKIPPED (free)`) and lines on the list `Conrad order confirmations` of the mapping (`SKIPPED (not a part: ...)`;
+ink, smoke detectors, tools, test leads, batteries, ...) are not imported. Refused: e-mails of orders after
+2020-07-20 (`CONRAD_CONFIRMATION_AFTER_CUTOFF`: import the invoice), and a batch that holds a confirmation together
+with the Conrad invoice of the same order (`CONRAD_CONFIRMATION_HAS_INVOICE`: the invoice wins, leave the e-mail out).
+For the e-mails use `plan`/`apply` only, not `csv` (the CSV cannot skip existing parts, see below).
 
 ## Set up and test
 
@@ -123,8 +137,9 @@ rate, an English document, or that only the invoice page of a bundle was read). 
 
 **Skipped lines** (ELV kits, and lines whose article number or description contains a word of the supplier's
 `skip_keywords` list in the mapping) are printed under `SKIPPED` (and as `SKIPPED (...)` lines in `plan`) and left
-out of the CSV and the import. The default list (ELV only) is in `mappings/default.yaml`; to change it, copy the
-supplier's list into `local/invoice-import-map.yaml`, where it replaces the default list of that supplier. The
+out of the CSV and the import. The default lists (ELV, and `Conrad order confirmations`, which only the Conrad
+order-confirmation e-mails use; Conrad invoices are not filtered) are in `mappings/default.yaml`; to change one, copy
+it into `local/invoice-import-map.yaml`, where it replaces the default list of that name. The
 summary table has a `skipped` column, so a `lines net` far below `doc net` is explained. In `plan` and `apply`, each
 line shows its position on the document (where the document has positions) and the lines are listed in the
 document's order, part lines and skipped lines together.
@@ -194,6 +209,7 @@ and plans one of:
 | `ADD STOCK to the new part of ...` | the same article twice in this run: one part, the amounts added |
 | `CONFLICT` | several parts have this number: merge them in Part-DB first; `apply` refuses until then |
 | `DONE before` / `REPAIR` | only after `--force`, see below |
+| `SKIPPED (exists: part #m)` | Conrad order-confirmation e-mails only (ADR 0018): the article belongs to a part already (or was created earlier in this run): nothing is changed, the part gets no copy of the e-mail; correct its stock by hand if needed |
 
 The price column shows the old and the new net unit price (`0.0168 -> 0.0252`). Part-DB keeps **one** price per
 quantity, so the new price replaces the old one; the invoice is the history. Documents are applied oldest first,

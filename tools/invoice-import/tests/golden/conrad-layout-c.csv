@@ -1,0 +1,19 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+TESTKLEMME 2POL RM 5,08;TESTKLEMME 2POL RM 5,08;Connectors->Terminal blocks;;;;import:conrad,doc:BE-1000000001;1;Lager->Kiste 1;10;Conrad;1000101;0.4286;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000001 (order confirmation, 2019-05-13)
+- File: conrad-layout-c.pdf
+- Parser warnings: none"
+TEST-WIDERSTAND 1/4W 10K 100ST (Set);TEST-WIDERSTAND 1/4W 10K 100ST (Set);Passive->Resistors;;;;import:conrad,doc:BE-1000000001;1;Lager->Kiste 1;2;Conrad;1000102;1.7311;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000001 (order confirmation, 2019-05-13)
+- File: conrad-layout-c.pdf
+- Parser warnings: none"
+TESTKONTAKT 0,2 - 0,5;TESTKONTAKT 0,2 - 0,5;Unsorted;;;;import:conrad,doc:BE-1000000001;1;Lager->Kiste 1;100;Conrad;1000103;0.0573;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000001 (order confirmation, 2019-05-13)
+- File: conrad-layout-c.pdf
+- Parser warnings: none"

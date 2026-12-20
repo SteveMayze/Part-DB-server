@@ -44,6 +44,9 @@ CODES: dict[str, str] = {
     "CONRAD_NO_TAX_BLOCK": "The tax block (net value and VAT) of the Conrad invoice was not found.",
     "CONRAD_NO_TOTAL": "The final amount (\"Endbetrag\") of the Conrad invoice was not found.",
     "CONRAD_QUANTITY_NOT_POSITIVE": "A Conrad line has a quantity of zero or less.",
+    "CONRAD_MONEY_FORMAT_UNKNOWN": "The money format of a Conrad order confirmation (\"0,33 €\" or \"EUR 0.33\") is not recognisable.",
+    "CONRAD_CONFIRMATION_AFTER_CUTOFF": "Conrad order confirmations are read only for orders up to 2020-07-20; import the invoice instead.",
+    "CONRAD_CONFIRMATION_HAS_INVOICE": "A Conrad invoice for the same order is in the same batch: the invoice wins, leave the confirmation out.",
     # Conrad warnings (self checks)
     "CONRAD_CHECK_A": "Line totals + discounts + charges do not add up to the final amount.",
     "CONRAD_CHECK_B": "Net values + VAT do not add up to the final amount.",

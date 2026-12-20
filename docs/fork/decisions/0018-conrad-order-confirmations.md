@@ -1,0 +1,97 @@
+# ADR 0018: Conrad order confirmations before July 2020 (CO0)
+
+- Status: accepted (owner's decisions of 2026-12-20; acceptance of the implementation follows in CO2)
+- Date: 2026-12-20
+- Phase: CO0 of `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`
+- Findings: `docs/fork/invoice-import/conrad-order-confirmations.md`
+
+## Context
+
+Until July 2020 Conrad sent no PDF invoice with an order, only the e-mail "Ihre Bestelleingangsbestätigung Nr. ...".
+The owner saved 36 of them as PDFs (August 2016 to July 2020). The Conrad parser reads invoices only (layouts A and
+B), so these parts are missing from Part-DB, and Conrad has no free product API. The e-mails list ordered (not billed)
+quantities with gross prices, in two money formats, without a tax block. Two of them belong to orders for which Conrad
+invoices exist and were imported already.
+
+## Decision
+
+1. **Accepted confirmations** (owner, D1): Conrad order confirmations with Bestelleingang **up to and including
+   2020-07-20**, the last order without a PDF invoice (one named constant). Later ones are refused with their own code,
+   as DigiKey confirmations are (ADR 0014). Where an invoice and a confirmation exist for the same order, the invoice
+   wins.
+2. **Layout C** in the Conrad parser's layout mechanism, recognised by `Bestellübersicht`, `Bestelleingang:` and the
+   table head `Menge Artikel Bezeichnung Einzelpreis Summe` **before** the title check; read from the table head to
+   `Gesamtpreis` only. The money format (`0,33 €` or `EUR 0.51`) is detected once per document and every amount read in
+   it. Checks a and d apply; b, c and e (tax block, tax classes) do not.
+3. **Net price** (owner, D2): fixed 19 % VAT for every line, net = gross / 1.19 with 4 decimals; one note per document
+   says the rate is assumed. No 7 % guessing.
+4. **Lines that are no parts** (owner, D3): a Conrad list in `skip_keywords` of `mappings/default.yaml`, built from the
+   samples (the owner trims it, see the findings); lines with total 0.00 are skipped too. Both show as `SKIPPED` with the
+   reason.
+5. **Vouchers** (owner, D4): a note only, not spread over the lines. Prices from this load are indicative.
+6. **`Set(s)`** (owner, D5): the ordered number of sets is imported as is; ` (Set)` is appended to the description when
+   the unit is `Set(s)` and the description does not contain "set".
+7. **No duplicates, for this document type only** (owner, D6): a confirmation line whose Conrad article number already
+   belongs to a part (through its `Conrad` supplier entry), or was created earlier in the same run (documents oldest
+   first), is skipped: no stock, lot, price, tag or attachment change, shown as `SKIPPED (exists: part #<id>)`. Stock is
+   corrected by hand. Re-applying a confirmation is refused through its document tag, which must not be able to collide
+   with an invoice number. The Conrad invoice parser additionally returns the order number(s) it shows (a new result
+   field, nothing else changes for layouts A and B); a confirmation is refused when a Conrad invoice for the same order
+   is in the same run. `routine.md`: import Conrad invoices first, then the confirmations. Invoice behaviour (ADD STOCK,
+   ADD LOT) stays as it is for all invoices and suppliers.
+8. **Attachment** (owner, D7): the e-mail PDF is attached as a private copy to each part it creates, as for invoices
+   (ADR 0007).
+
+## What CO0 found against these decisions (settled by the owner, see the addendum)
+
+- **D6, Part-DB side:** Part-DB holds no order number for imported invoices (only `doc:<invoice number>`), so a
+  confirmation cannot reliably be refused because of an invoice found in Part-DB. Only the same-run refusal is
+  implemented. The two overlapping confirmations would still plan as all skipped, because all their articles exist.
+- **D6, order numbers on invoices:** only layout B shows the order number (`Interne Vermerke: D_IN ...`); layout A shows
+  none. All invoices up to July 2020 in the samples are layout B, so every overlap is visible.
+- **D6, tag:** the order number and invoice numbers have the same shape (10 digits). Proposal: document number
+  `BE-<Bestellnummer>`.
+- **D6, CSV route:** cannot check Part-DB. Proposal: `csv` refuses Conrad order confirmations.
+- **D2/D4, notes:** parser notes are shown in `plan`, not written into parts (ADR 0013, decision 8).
+
+## Rejected
+
+- A date cut-off alone against double imports: two confirmations share their order with imported invoices.
+- Deriving 7 % for some lines: nothing on the document says which goods are reduced-rate.
+- Spreading vouchers over the lines: it would change every price of the order for a one-off discount.
+- Adding stock for articles that already exist: the confirmation shows what was ordered, not what arrived, and the
+  existing stock was counted or imported from an invoice; summing would overstate it.
+- A separate parser module for the e-mails: the checks, result format and supplier detection are Conrad's; a layout
+  keeps them in one place.
+
+## Consequences
+
+- 36 e-mails become importable. Of their 111 lines, per the CO0 counts (the groups overlap): 21 have an article that
+  is in Part-DB already, 15 repeat an article of an older confirmation, 31 match the proposed skip list (groups A
+  and B; 51 with group C, which the owner added in the addendum).
+- Stock of articles bought more than once is too low after the load until corrected by hand.
+- `make test-samples` is red until CO1 (the new sample folder is collected as Conrad documents).
+
+## Addendum 2026-12-20 (owner's answers to the CO0 findings)
+
+1. **Document number** `BE-<Bestellnummer>` (approved): tag, lot text and attachment name read `doc:BE-...`, so they
+   cannot collide with an invoice number; the plain order number is kept in the result field `order_numbers`.
+2. **Notes** (approved): the 19 % assumption and the voucher stay parser notes, shown in `plan` only (ADR 0013,
+   decision 8); the part comment names the document as an order confirmation.
+3. **CSV route: out of scope.** The back-fill runs through `plan`/`apply` only. `csv` gets no special handling for
+   confirmations (no refusal code); `routine.md` says not to use it for them.
+4. **Skip list:** all three proposed groups (A, B and C of the findings) are the default Conrad list: 51 of the 111
+   sample lines skipped, 60 imported before the D6 skips.
+5. **Refusal text** (approved): `CONRAD_UNSUPPORTED_DOCUMENT_TYPE` no longer quotes the first line of page 1 unless
+   it is a known document title (it can hold the owner's name); the code is unchanged.
+6. **Part-DB side of D6:** accepted as found. Only a same-run refusal is implemented; no order number is looked up
+   in Part-DB.
+
+## Implementation notes (CO1, 2026-12-20; for the owner to confirm in CO2)
+
+- **Skip list scoped to the e-mails.** The mapping's skip lists are per supplier; a list under `Conrad` would also
+  filter Conrad invoices (12 of the 149 invoice lines in the samples, for example chargers, a bag, button cells), which
+  would change invoice behaviour. The list is therefore named `Conrad order confirmations`, and only layout-C results
+  use it. Moving it to `Conrad` later is a one-line change in the mapping, if the owner wants invoices filtered too.
+- Free lines (0.00) are skipped by the parser (`SKIPPED (free)`); the plan shows `SKIP_EXISTS` lines in the
+  document's lines only.

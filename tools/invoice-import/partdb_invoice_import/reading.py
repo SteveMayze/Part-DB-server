@@ -52,3 +52,26 @@ def read_document(path: Path, supplier: str = "auto") -> dict[str, Any]:
     parsed["supplier"] = parser.supplier
     parsed["file_name"] = path.name
     return parsed
+
+
+def check_batch(docs: list[dict[str, Any]]) -> None:
+    """Refuses a batch in which a Conrad order confirmation and a Conrad invoice name the same order (ADR 0018, D6).
+
+    The invoice wins (real billed quantities and prices): leave the confirmation out. Raises ParserError.
+    """
+    conrad = ConradInvoiceParser.supplier
+    invoices = {}
+    for doc in docs:
+        if doc.get("supplier") == conrad and doc.get("document_type") == "invoice":
+            for number in doc.get("order_numbers") or []:
+                invoices.setdefault(number, doc)
+    for doc in docs:
+        if doc.get("supplier") != conrad or doc.get("document_type") != "order_confirmation":
+            continue
+        for number in doc.get("order_numbers") or []:
+            if number in invoices:
+                raise ParserError(
+                    "CONRAD_CONFIRMATION_HAS_INVOICE",
+                    f"{doc.get('file_name')}: Die Rechnung {invoices[number].get('file_name')} gehört zur selben Bestellung; "
+                    "die Rechnung gilt, bitte die Bestelleingangsbestätigung weglassen.",
+                )

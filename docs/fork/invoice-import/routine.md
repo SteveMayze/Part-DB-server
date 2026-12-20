@@ -1,6 +1,7 @@
 # Routine: import supplier documents into Part-DB
 
-A checklist for each batch of Conrad invoices, Reichelt order confirmations, DigiKey, ELV or Mouser invoices. Commands run from the repository
+A checklist for each batch of Conrad invoices, Reichelt order confirmations, DigiKey, ELV or Mouser invoices, and
+for the one-off back-fill of Conrad order-confirmation e-mails (section at the end). Commands run from the repository
 root on the Mac; the screens are those of `https://<server-host>/part-db/`. Background and options:
 [`tools/invoice-import/README.md`](../../../tools/invoice-import/README.md).
 
@@ -82,7 +83,9 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
      and DigiKey's price breaks). The stock goes to that part; its DigiKey prices are not changed (ADR 0014).
    - `REFUSED ...`: a PDF could not be read (the reason is named); nothing was planned. DigiKey order confirmations
      and free re-deliveries ("THIS IS A CORRECTION", no payment due) are refused on purpose: their parts are on
-     another invoice. Import that invoice instead.
+     another invoice. Import that invoice instead. Conrad order-confirmation e-mails: see the last section.
+   - `SKIPPED (exists: part #n)`: Conrad order-confirmation e-mails only. That article is in Part-DB already; nothing
+     about that part changes.
    - `WARNING ...`: the totals of a document do not add up. Compare with the paper document first.
    - `SKIPPED (kit)` / `SKIPPED (not a part: <word>)`: an ELV kit, or a line on the supplier's skip list (power
      supply, home-automation device, ...). It is not imported. If a real component was skipped, take its word out of
@@ -145,6 +148,45 @@ Keep real documents and the CSVs made from them in `local/` (never committed), f
 6. **Review.** For each part: name, category (`Unsorted` means the tool did not know the type: use the action
    **Change category** in the list), footprint, amount, location and price against the document. The notes show the
    document and any parser warning. When a part is right, clear the flag: action **Unset Needs Review Status**.
+
+## Conrad order-confirmation e-mails before July 2020 (back-fill, ADR 0018)
+
+Until July 2020 Conrad sent no PDF invoice, only an e-mail "Ihre Bestelleingangsbestätigung Nr. ...". The tool reads
+these e-mails for orders **up to and including 2020-07-20**. A one-off job: do it once, in this order.
+
+1. **Save each e-mail as PDF.** In Apple Mail select the message, menu **File -> Export as PDF...**, save it into a
+   folder under `local/` (for example `local/invoices/conrad-orders/`). Keep the name Mail suggests. Normal result:
+   a PDF of two or more pages (the e-mail, then Conrad's terms). Do not print to PDF from the browser or edit it.
+2. **Import the Conrad invoices first** (the usual batch above), then the e-mails. An e-mail never adds stock to a
+   part that exists, so parts that came in through an invoice are skipped automatically.
+3. **Back up** (step 1 above), then **plan** the e-mails, for example a year at a time:
+
+   ```sh
+   tools/invoice-import/.venv/bin/partdb-invoice-import plan local/invoices/conrad-orders/*.pdf --location "<shelf>-><box>"
+   ```
+
+   What it shows besides the usual: the document number `BE-<order number>`; `NOTE: MwSt.-Satz 19 % angenommen`
+   (the e-mail names no rate, so the net price assumes 19 %; prices from these e-mails are indicative, and a voucher
+   is shown as a note only); and per line
+   - `NEW part`: created, with stock, the price and a private copy of the e-mail as PDF;
+   - `SKIPPED (exists: part #n)`: the article is in Part-DB already (bought again later, or added by hand). Nothing
+     changes on that part. If you want the old purchase counted, correct the stock by hand afterwards;
+   - `SKIPPED (exists: created in this run by BE-... line n)`: the same article in an older e-mail of this run; the
+     older one created the part, this one adds nothing;
+   - `SKIPPED (free)`: a free item (total 0.00);
+   - `SKIPPED (not a part: <word>)`: on the list `Conrad order confirmations` (ink, smoke detectors, tools, test
+     leads, batteries, ...). To import such a line after all, copy that list into `local/invoice-import-map.yaml`
+     without the word (README, "Skipped lines").
+4. **Refused** (nothing of the batch is planned; leave the named file out and plan again):
+   - `CONRAD_CONFIRMATION_HAS_INVOICE`: the batch holds the e-mail **and** the Conrad invoice of the same order. The
+     invoice wins (it shows what was delivered and billed). Leave the e-mail out.
+   - `CONRAD_CONFIRMATION_AFTER_CUTOFF`: an order after 2020-07-20. Conrad sent a PDF invoice for it: import that.
+   - An e-mail whose invoice was imported in an earlier batch is **not** refused (Part-DB does not know order
+     numbers), but all its lines then show `SKIPPED (exists: ...)`, so applying it changes nothing.
+5. **Apply** as in step 3 above, then find, enrich and review the new parts as usual (steps 4-6). The parts'
+   comment says "order confirmation".
+
+Do not use the CSV route for these e-mails: it cannot see Part-DB, so it would create parts you already have.
 
 ## Fallback: the CSV route
 

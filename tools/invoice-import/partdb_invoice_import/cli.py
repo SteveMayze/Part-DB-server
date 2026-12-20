@@ -19,7 +19,7 @@ from .csv_export import apply_skip_list, merge_same_spn, rows_for_document, skip
 from .importer import apply_plan, make_plan
 from .mapping import load_mapping
 from .parsers.errors import CODES, ParserError
-from .reading import SUPPLIER_CHOICES, read_document
+from .reading import SUPPLIER_CHOICES, check_batch, read_document
 from .report import SUMMARY_HEADER, SUMMARY_NUMERIC, apply_problems, plan_lines, summary_table
 
 EXIT_OK, EXIT_REFUSED = 0, 2
@@ -155,6 +155,12 @@ def _api_command(args: argparse.Namespace, execute: bool) -> int:
     if len(set(numbers)) != len(numbers):
         _say("REFUSED: the same document was given twice.")
         return EXIT_REFUSED
+    try:
+        check_batch([d for d, _ in docs])
+    except ParserError as exc:
+        _say(f"REFUSED: {exc.code}: {exc}")
+        _say(f"      ({CODES.get(exc.code, '')})")
+        return EXIT_REFUSED
 
     api = PartDB(settings.base_url, settings.token, urllib_transport(settings.ca_file))
     try:
@@ -202,7 +208,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="partdb-invoice-import",
-        description="Turn supplier PDFs (Conrad invoices, Reichelt order confirmations) into data for Part-DB.",
+        description="Turn supplier PDFs (invoices, Reichelt order confirmations, Conrad order e-mails up to 2020-07-20) into data for Part-DB.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)

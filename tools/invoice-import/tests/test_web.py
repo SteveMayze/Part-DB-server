@@ -258,6 +258,21 @@ def test_unreadable_document_gives_the_refusal_page(setup):
     assert "not an original invoice" in text and _batches(settings) == []
 
 
+def test_confirmation_with_its_invoice_gives_the_refusal_page(setup):
+    """ADR 0018, D6: the same batch check as the command line."""
+    import conrad_fixtures as fx
+    app, _, _, settings, _ = setup
+    client = app.test_client()
+    _login(client)
+    client.post("/upload", data={"csrf": _csrf(client, "/"), "supplier": "auto", "location": "Shelf->Box 1",
+                                 "documents": [(io.BytesIO(fx.make_layout_c_pdf()), "c.pdf"),
+                                               (io.BytesIO(fx.make_invoice_with_order_pdf()), "i.pdf")]},
+                content_type="multipart/form-data")
+    response = client.get("/plan")
+    text = response.get_data(as_text=True)
+    assert response.status_code == 422 and "CONRAD_CONFIRMATION_HAS_INVOICE" in text
+
+
 def test_uploads_expire_and_go_on_logout(setup):
     app, _, clock, settings, _ = setup
     client = app.test_client()

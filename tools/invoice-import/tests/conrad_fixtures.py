@@ -192,3 +192,90 @@ def make_bundle_pdf(pages: list[tuple[str, list[str]]]) -> bytes:
         pdf.showPage()
     pdf.save()
     return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------- layout C: order-confirmation e-mail
+
+
+def confirmation_item(quantity, unit, article, description, price, total, delivery="Lieferung: Mi ., 15.05.2019"):
+    """One table line of a made-up order confirmation (and its "Lieferung:" line, unless delivery is None)."""
+    lines = [f"{quantity} {unit} {article} {description} {price} {total}"]
+    return lines + ([delivery] if delivery else [])
+
+
+def confirmation_lines(order_no="1000000001", received="13.05.2019 18:30:00", items=None, totals=None,
+                       money="point") -> list[str]:
+    """The text lines of page 1 of a made-up Conrad "Bestelleingangsbestätigung" e-mail (ADR 0018).
+
+    Invented person, addresses from example.org/example.com, invented order number. ``money`` is "point"
+    (``EUR 1.23``, 2017 on) or "comma" (``1,23 €``, until 2017); it only changes the default lines.
+    """
+    if items is None:
+        if money == "point":
+            items = (confirmation_item(10, "Stück", "1000101", "TESTKLEMME 2POL RM 5,08", "EUR 0.51", "EUR 5.10")
+                     + confirmation_item(2, "Set(s)", "1000102", "TEST-WIDERSTAND 1/4W 10K 100ST", "EUR 2.06", "EUR 4.12")
+                     + confirmation_item(100, "Stück", "1000103", "TESTKONTAKT 0,2 - 0,5", "EUR 0.06822", "EUR 6.82"))
+        else:
+            items = (confirmation_item(10, "Stück", "1000101", "TESTKLEMME 2POL RM 5,08", "0,51 €", "5,10 €", None)
+                     + confirmation_item(20, "Stück", "1000104", "TESTSTIFTLEISTE 1 X 36 RM 2,54", "0,41 €", "8,20 €", None))
+    if totals is None:
+        totals = ["Versandkosten EUR 0.00", "Gesamtpreis EUR 16.04"] if money == "point" else \
+                 ["Versandkosten 0,00 €", "Gesamtpreis 13,30 €"]
+    total_line = totals[-1].replace("Gesamtpreis", "Gesamtsumme dieser Bestellung:")
+    return [
+        "Von: Conrad Electronic <bestellung@example.com>",
+        f"Betreff: Conrad Electronic Ihre Bestelleingangsbestätigung Nr {order_no}",
+        "Datum: 13. Mai 2019 um 18:30:05 MESZ",
+        "An: Erika Musterfrau <erika@example.org>",
+        "Vielen Dank für Ihre Bestellung, Frau Musterfrau",
+        total_line,
+        "Bestellinformation",
+        "Rechnungsadresse Lieferadresse",
+        "Erika Musterfrau Erika Musterfrau",
+        "Musterweg 1 Musterweg 1",
+        "12345 Musterstadt 12345 Musterstadt",
+        "Bestellübersicht:",
+        f"Bestellnummer: {order_no}",
+        f"Bestelleingang: {received}",
+        "Versand: Standardversand (Lieferung innerhalb 1-3 Werktagen)",
+        "Menge Artikel Bezeichnung Einzelpreis Summe",
+        *items,
+        *totals,
+        "Ihr Conrad Team",
+    ]
+
+
+TERMS_PAGE = [
+    "Allgemeine Geschäftsbedingungen",
+    "Die Rechnung wird mit der Lieferung versandt. Mindestbestellwert EUR 10.00.",
+    "Gesamtpreis EUR 99.99 gilt nur als Beispiel und wird nicht gelesen.",
+    "Widerrufsbelehrung",
+]
+
+
+def make_layout_c_pdf(lines: list[str] | None = None, extra_pages: list[list[str]] | None = None, **values) -> bytes:
+    """A made-up order-confirmation e-mail as Apple Mail prints it: plain text lines, no bold title, then the terms."""
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(PAGE_WIDTH, PAGE_HEIGHT))
+    pages = [lines if lines is not None else confirmation_lines(**values)]
+    pages += extra_pages if extra_pages is not None else [TERMS_PAGE]
+    for page in pages:
+        pdf.setFont("Helvetica", 8.0)
+        top = 40.0
+        for line in page:
+            pdf.drawString(42.0, PAGE_HEIGHT - top, line)
+            top += 12.0
+        pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def make_invoice_with_order_pdf(order_no="1000000001", invoice_no="9700000101", date="15.05.2019",
+                                article="1000101", quantity="10", unit="0,50", total="5,00") -> bytes:
+    """A made-up layout-B invoice that names its order like the real ones ("Interne Vermerke: D_IN <number>")."""
+    rows = [note(f"Interne Vermerke: D_IN {order_no}"),
+            item(article, "TESTKLEMME 2POL RM 5,08", "19", quantity, unit, total),
+            netto("4,20", "19,0", "19", "0,80"), legend("19", "19")]
+    return make_layout_b_pdf(invoice_no, date, [rows], endbetrag=total)
