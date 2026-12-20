@@ -209,6 +209,9 @@ Rules:
   assumed; Conrad skip list and 0.00 lines skipped; vouchers as a note; `Set(s)` as ordered with "(Set)"; an article
   already in Part-DB or earlier in the run is skipped (`SKIPPED (exists)`), the invoice of the same order wins;
   private PDF copy per new part. Plan: `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`. See ADR 0018.
+- 2026-12-20: After CO0 (owner): confirmation number `BE-<Bestellnummer>`; notes stay in the plan only; CSV route
+  out of scope for the back-fill; skip list groups A, B and C (51 of 111 sample lines); the unsupported-type refusal
+  stops quoting the page's first line. See ADR 0018, addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 

@@ -42,7 +42,7 @@ invoices exist and were imported already.
 8. **Attachment** (owner, D7): the e-mail PDF is attached as a private copy to each part it creates, as for invoices
    (ADR 0007).
 
-## What CO0 found against these decisions (for the owner to settle before CO1)
+## What CO0 found against these decisions (settled by the owner, see the addendum)
 
 - **D6, Part-DB side:** Part-DB holds no order number for imported invoices (only `doc:<invoice number>`), so a
   confirmation cannot reliably be refused because of an invoice found in Part-DB. Only the same-run refusal is
@@ -68,6 +68,21 @@ invoices exist and were imported already.
 
 - 36 e-mails become importable. Of their 111 lines, per the CO0 counts (the groups overlap): 21 have an article that
   is in Part-DB already, 15 repeat an article of an older confirmation, 31 match the proposed skip list (groups A
-  and B).
+  and B; 51 with group C, which the owner added in the addendum).
 - Stock of articles bought more than once is too low after the load until corrected by hand.
 - `make test-samples` is red until CO1 (the new sample folder is collected as Conrad documents).
+
+## Addendum 2026-12-20 (owner's answers to the CO0 findings)
+
+1. **Document number** `BE-<Bestellnummer>` (approved): tag, lot text and attachment name read `doc:BE-...`, so they
+   cannot collide with an invoice number; the plain order number is kept in the result field `order_numbers`.
+2. **Notes** (approved): the 19 % assumption and the voucher stay parser notes, shown in `plan` only (ADR 0013,
+   decision 8); the part comment names the document as an order confirmation.
+3. **CSV route: out of scope.** The back-fill runs through `plan`/`apply` only. `csv` gets no special handling for
+   confirmations (no refusal code); `routine.md` says not to use it for them.
+4. **Skip list:** all three proposed groups (A, B and C of the findings) are the default Conrad list: 51 of the 111
+   sample lines skipped, 60 imported before the D6 skips.
+5. **Refusal text** (approved): `CONRAD_UNSUPPORTED_DOCUMENT_TYPE` no longer quotes the first line of page 1 unless
+   it is a known document title (it can hold the owner's name); the code is unchanged.
+6. **Part-DB side of D6:** accepted as found. Only a same-run refusal is implemented; no order number is looked up
+   in Part-DB.

@@ -61,8 +61,8 @@ read with pdfplumber in the tool's own venv. No order number, invoice number, na
 
 ## Proposed skip list (D3), from the 111 lines
 
-Matched as today (ADR 0015): ignoring case, anywhere in "<article> <description>". Group A and B would become the
-default `skip_keywords: Conrad:` list; group C is listed for the owner to choose (default: not on the list).
+Matched as today (ADR 0015): ignoring case, anywhere in "<article> <description>". Owner's answer: all three groups become the
+default `skip_keywords: Conrad:` list (see the answers at the end).
 
 | Group | Words | Lines |
 |---|---|---|
@@ -141,7 +141,7 @@ today's behaviour).**
 quote header text (it holds the owner's name and address).
 
 **CSV, plan, report.** CSV columns unchanged; existing goldens unchanged; a new golden `conrad-layout-c.csv` from a
-made-up document. The CSV route cannot see Part-DB, so D6 cannot work there: see open question 3. `plan` shows the
+made-up document. The CSV route cannot see Part-DB, so D6 cannot work there; it is out of scope for this back-fill (answer 3). `plan` shows the
 new skips among the lines (`SKIPPED (exists: part #<id>)`, `SKIPPED (free)`, `SKIPPED (not a part: <word>)`); the
 summary's `skipped` column counts parser and skip-list skips as today, and the plan adds one line per document with the
 count of `SKIP_EXISTS` lines. `document_notes` already prints "order confirmation" in the part's comment.
@@ -155,18 +155,15 @@ overlapping confirmations parse on their own (the refusal is per batch), so they
 instead the sample test also runs the batch check over all Conrad samples and expects exactly 2 confirmations
 refused for a same-run invoice.
 
-## Open questions for the owner (CO0 report)
+## Open questions, answered by the owner (2026-12-20, ADR 0018 addendum)
 
-1. **Document number and tag.** D6 wants a tag that cannot collide with an invoice number; the result spec says
-   document number = Bestellnummer. Both are 10 digits. Proposal: `invoice_no` = `BE-<Bestellnummer>` (BE for
-   Bestelleingang), so tag, lot text and attachment name read `doc:BE-...` and the duplicate check works unchanged;
-   the plain number stays in `order_numbers`.
-2. **Notes do not reach the part.** Parser notes (the 19 % assumption, the voucher) are shown in `plan` only, not
-   written into part comments (ADR 0013, decision 8). The part comment does say "order confirmation". Enough?
-3. **CSV route.** It cannot check Part-DB, so D6 would not hold (it always creates new parts). Proposal: `csv` refuses
-   order confirmations from Conrad with its own code; they go through `plan`/`apply` only.
-4. **Skip list.** Accept groups A and B as the default? Anything from group C?
-5. **Refusal text today.** `CONRAD_UNSUPPORTED_DOCUMENT_TYPE` quotes the first line of page 1; for these e-mails that is
-   the greeting with the owner's name (10 of 36). After CO1 they no longer get there, but other Conrad e-mails would.
-   Proposal: stop quoting the title when it is not a known document title (a change to an existing message text,
-   not to its code).
+1. **Document number and tag:** approved. `invoice_no` = `BE-<Bestellnummer>`, so tag, lot text and attachment name
+   read `doc:BE-...`; the plain number stays in `order_numbers`.
+2. **Notes do not reach the part:** approved as proposed. The 19 % assumption and the voucher are parser notes shown
+   in `plan` only; the part comment says "order confirmation".
+3. **CSV route:** out of scope. The back-fill of the old confirmations goes through `plan`/`apply` only; `csv` gets no
+   special handling for them (no refusal code), and the routine says not to use it for them.
+4. **Skip list:** groups **A, B and C** all become the default Conrad list (51 of 111 lines skipped, 60 left; no
+   button-cell holder is hit).
+5. **Refusal text:** approved. `CONRAD_UNSUPPORTED_DOCUMENT_TYPE` no longer quotes the first line of page 1 when it is
+   not a known document title; the code stays.
