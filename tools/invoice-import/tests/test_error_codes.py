@@ -11,6 +11,7 @@ from partdb_invoice_import.parsers.conrad import ConradInvoiceParser
 from partdb_invoice_import.parsers.errors import CODES, ParserError
 from partdb_invoice_import.parsers.formats import parse_date, parse_decimal
 from partdb_invoice_import.parsers.reichelt import ReicheltInvoiceParser
+from partdb_invoice_import.reading import check_batch
 from test_conrad_layout_a import LAYOUT_A_TEXT
 from test_conrad_layouts import discount_doc, parse
 from test_reichelt import _synthetic_pages
@@ -56,6 +57,15 @@ def test_parser_error_is_a_value_error_and_refuses_unknown_codes():
         (lambda: ConradInvoiceParser().parse_invoice_text(re.sub(r"USt\..*\n", "", LAYOUT_A_TEXT)), "CONRAD_NO_TAX_BLOCK"),
         (lambda: ConradInvoiceParser().parse_invoice_text(re.sub(r"(Endbetrag|Summe Bruttowert).*\n", "", LAYOUT_A_TEXT)),
          "CONRAD_NO_TOTAL"),
+        (lambda: ConradInvoiceParser().parse_invoice_text("\n".join(fx.confirmation_lines(received="21.07.2020 10:00:00"))),
+         "CONRAD_CONFIRMATION_AFTER_CUTOFF"),
+        (lambda: ConradInvoiceParser().parse_invoice_text(
+            "\n".join(l.replace("Gesamtpreis EUR", "Gesamtpreis CHF") for l in fx.confirmation_lines())),
+         "CONRAD_MONEY_FORMAT_UNKNOWN"),
+        (lambda: check_batch([
+            {"supplier": ConradInvoiceParser.supplier, "document_type": "invoice", "order_numbers": ["1000000001"]},
+            {"supplier": ConradInvoiceParser.supplier, "document_type": "order_confirmation", "order_numbers": ["1000000001"]}]),
+         "CONRAD_CONFIRMATION_HAS_INVOICE"),
         (lambda: ReicheltInvoiceParser().parse_pages([{"text": "Irgendwer GmbH\nDatum: 01.01.2030", "words": []}]),
          "REICHELT_NOT_REICHELT"),
         (lambda: ReicheltInvoiceParser().parse_pages(

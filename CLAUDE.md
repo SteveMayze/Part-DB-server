@@ -221,4 +221,6 @@ Rules:
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
 - part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
-- Open follow-ups: see the close-out files. No phase is in progress.
+- Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0 and CO1 done (layout C,
+  ADR 0018); CO2 (owner's acceptance with real e-mails) open.
+- Open follow-ups: see the close-out files.

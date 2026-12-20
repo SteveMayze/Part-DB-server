@@ -112,8 +112,9 @@ empty list), nothing else (D6 a).
 **D5.** Unit `Set(s)` and no "set" in the description: ` (Set)` is appended to the description in the parser, so name,
 CSV and part show it.
 
-**D3 and zero lines.** The Conrad list goes into `mappings/default.yaml` (`skip_keywords: Conrad:`), handled by the
-existing `apply_skip_list`. Lines with total 0.00 are moved to `skipped` by the parser with reason `free` (shown
+**D3 and zero lines.** The list goes into `mappings/default.yaml` as `skip_keywords: Conrad order confirmations:`
+(CO1: not under `Conrad`, because that list would also filter Conrad invoices, 12 of their 149 sample lines); the
+layout-C result names it in `skip_list`, and the existing `apply_skip_list` uses it. Lines with total 0.00 are moved to `skipped` by the parser with reason `free` (shown
 `SKIPPED (free)`); they still count in check a. This applies to layout C only.
 
 **D1.** `CONFIRMATION_CUTOFF = date(2020, 7, 20)` in `conrad.py`; a later Bestelleingang is refused with
@@ -143,8 +144,8 @@ quote header text (it holds the owner's name and address).
 **CSV, plan, report.** CSV columns unchanged; existing goldens unchanged; a new golden `conrad-layout-c.csv` from a
 made-up document. The CSV route cannot see Part-DB, so D6 cannot work there; it is out of scope for this back-fill (answer 3). `plan` shows the
 new skips among the lines (`SKIPPED (exists: part #<id>)`, `SKIPPED (free)`, `SKIPPED (not a part: <word>)`); the
-summary's `skipped` column counts parser and skip-list skips as today, and the plan adds one line per document with the
-count of `SKIP_EXISTS` lines. `document_notes` already prints "order confirmation" in the part's comment.
+summary's `skipped` column counts parser and skip-list skips as today; the `SKIP_EXISTS` lines show only in the
+document's lines (CO1: no extra count line). `document_notes` already prints "order confirmation" in the part's comment.
 
 **Web app.** No code of its own: it uses `read_document`, the same report functions and the same batch refusal, so it
 shows layout C, the skips and the refusals like the CLI. Only the help text listing accepted documents changes. It

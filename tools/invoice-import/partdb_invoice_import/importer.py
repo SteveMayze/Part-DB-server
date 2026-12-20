@@ -15,6 +15,9 @@
   that stopped half-way), lines whose part already carries the tag are DONE and skipped; a part that was created
   but has no order detail yet (same name, carries the tag) is REPAIRed (lot, order detail, price added); the rest
   is applied.
+- Documents that say ``skip_existing`` (Conrad order confirmations, ADR 0018) never touch a part that exists: a line
+  whose supplier part number belongs to a part, or to a part created earlier in the same run, is SKIP_EXISTS (no
+  stock, lot, price, tag or attachment). DONE and REPAIR work as for invoices.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from .mapping import Mapping
 ATTACHMENT_TYPE = "Invoice"
 NEW, SAME_AS_NEW, ADD_LOT, ADD_STOCK, CONFLICT, DONE = "NEW", "SAME_AS_NEW", "ADD_LOT", "ADD_STOCK", "CONFLICT", "DONE"
 REPAIR = "REPAIR"
+SKIP_EXISTS = "SKIP_EXISTS"
 _FOUR = Decimal("0.0001")
 
 
@@ -69,6 +73,10 @@ class Action:
             return f"REPAIR part #{_id(self.part_iri)} (created before without lot or order detail)"
         if self.kind == DONE:
             return f"DONE before: part #{_id(self.part_iri)} already carries doc:{self.doc_no} (skipped)"
+        if self.kind == SKIP_EXISTS:
+            if self.first is not None:
+                return f"SKIPPED (exists: created in this run by {self.first.doc_no} line {self.first.line_no})"
+            return "SKIPPED (exists: " + ", ".join(f"part #{_id(c)}" for c in self.candidates) + ")"
         return "CONFLICT: parts " + ", ".join(f"#{_id(c)}" for c in self.candidates) + " have this number"
 
 
@@ -156,6 +164,15 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
             matches = api.orderdetails_for(supplier_iris[row.supplier], row.spn)
             part_iris = sorted({m["part"] if isinstance(m["part"], str) else m["part"]["@id"] for m in matches})
             action = Action(doc_no=str(doc["invoice_no"]), line_no=row.position or line_no, row=row, kind=NEW)
+            if doc.get("skip_existing") and part_iris:
+                tagged = [iri for iri in part_iris
+                          if any(t.casefold() == doc_tag.casefold() for t in tag_list(api.get(iri).get("tags")))]
+                if tagged:  # created by this document in an earlier (stopped) apply
+                    action.kind, action.part_iri = DONE, tagged[0]
+                else:
+                    action.kind, action.candidates = SKIP_EXISTS, part_iris
+                actions.append(action)
+                continue
             if len(part_iris) > 1:
                 action.kind, action.candidates = CONFLICT, part_iris
             elif part_iris:
@@ -184,6 +201,8 @@ def make_plan(api: PartDB, docs: list[tuple[dict, Path]], mapping: Mapping, loca
                 lots = orphan.get("partLots") or []
                 action.lot_iri = lots[0]["@id"] if lots else None
                 new_parts[key] = action
+            elif key in new_parts and doc.get("skip_existing"):
+                action.kind, action.first = SKIP_EXISTS, new_parts[key]
             elif key in new_parts:
                 action.kind, action.first = SAME_AS_NEW, new_parts[key]
                 action.old_price = new_parts[key].row.price
@@ -234,6 +253,9 @@ def apply_plan(api: PartDB, plan: Plan, say: Callable[[str], None] = print) -> l
         doc_parts: list[str] = []
         for action in document.actions:
             row = action.row
+            if action.kind == SKIP_EXISTS:  # nothing is written, and the part gets no copy of the PDF (ADR 0018)
+                say(f"  {action.doc_no} line {action.line_no}: {action.describe()}")
+                continue
             supplier_iri = suppliers.get(row.supplier) or api.ensure_by_name("suppliers", row.supplier)
             suppliers[row.supplier] = supplier_iri
             lot_text = f"doc:{action.doc_no}"

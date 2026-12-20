@@ -89,6 +89,47 @@ skip_keywords:
     - Einfacher Einstieg    # a book
     - Eintrittskarte
     - ABO_                  # magazine subscription (article number)
+  # Conrad order confirmations (owner, ADR 0018): built from the order-confirmation e-mails before July 2020. It is
+  # used for those e-mails only (their parser names this list); Conrad invoices are not filtered. Do not add
+  # "Knopfzelle" (it would hit the button-cell holders) or "Akku" alone.
+  Conrad order confirmations:
+    - Tinte                   # printer ink
+    - Rauchwarnmelder
+    - Rauchm.                 # smoke-detector mount
+    - Mini PC
+    - Powerbank
+    - Kundenkarte             # customer card (article 022191)
+    - Staubfilterbeutel       # vacuum-cleaner bags
+    - Aktiv Kohle Filter      # vacuum-cleaner filter
+    - Kabelabroller           # cable reel
+    - Leerekabelspule         # empty cable spool
+    - Akku-Schraubendreher
+    - Universalwerkzeug
+    - DAB Radio
+    - TAN-Generat
+    - HDMI Funk
+    - HDMI Kabel
+    - Ladegerät
+    - Tasche
+    - LED G4                  # household lamps
+    - Multi-Mirror            # lamp socket
+    - Solarmodul
+    - Dosenlibelle            # spirit level
+    - Lötdraht                # solder supplies and tools
+    - Entlöt
+    - Ablötlitze
+    - Ersatzspitze
+    - Druckverschluss-Beutel  # storage bags
+    - Abschirmbeutel
+    - Messkabel               # test leads
+    - Messleitung
+    - BNC-Messl
+    - Lithium-Knopfzelle      # batteries
+    - Knopfzellen LR
+    - Blei-Akku
+    - NiMH
+    - Kufu Schr               # screws
+    - Befestigungssatz        # Raspberry Pi mounting kit
 
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
 # The supplier's own category text -> category, checked before everything above, per supplier; the first word of the

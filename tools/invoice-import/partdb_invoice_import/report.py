@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from .csv_export import skipped_text
-from .importer import CONFLICT, DocumentPlan, Plan
+from .importer import CONFLICT, SKIP_EXISTS, DocumentPlan, Plan
 
 SUMMARY_HEADER = ("file", "supplier", "document", "date", "lines", "skipped", "quantity", "lines net", "doc net",
                   "doc gross", "warnings")
@@ -52,6 +52,9 @@ def plan_lines(document: DocumentPlan) -> list[PlanLine]:
     """Part lines and skipped lines of one document, in the document's order where it has positions."""
     shown: list[PlanLine] = []
     for a in document.actions:
+        if a.kind == SKIP_EXISTS:  # an existing part: nothing changes (ADR 0018)
+            shown.append(PlanLine(str(a.line_no), a.row.spn, str(a.row.amount), "", a.describe(), "SKIPPED"))
+            continue
         price = f"{a.row.price:.4f}"
         if a.kind not in ("NEW", "DONE", "REPAIR") and a.kind != CONFLICT:
             if a.keep_price:  # supplier entry from enrichment: its prices stay (ADR 0008, 0014)

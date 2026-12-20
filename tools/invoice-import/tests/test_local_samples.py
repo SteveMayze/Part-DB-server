@@ -130,3 +130,40 @@ def test_real_document(sample):
     if parsed["warnings"]:
         pytest.fail(f"{summary}, warnings: {[_scrub(w) for w in parsed['warnings']]}", pytrace=False)
     print(f"{summary}, no warnings")
+
+
+@pytest.mark.samples
+@pytest.mark.skipif(not FILES, reason="no documents in INVOICE_SAMPLES_DIR")
+def test_conrad_confirmations_with_an_invoice_of_the_same_order():
+    """ADR 0018, D6: each Conrad order confirmation together with all Conrad invoices, as one batch.
+
+    A confirmation is refused when an invoice names its order; the invoice of such a pair must be dated after the
+    order and within 60 days (a sanity check of the order-number match). Prints the count only."""
+    from partdb_invoice_import.parsers.conrad import ConradInvoiceParser
+    from partdb_invoice_import.parsers.errors import ParserError
+    from partdb_invoice_import.reading import check_batch
+
+    invoices, confirmations = [], []
+    for label, number, path in FILES:
+        if label != "Conrad" or _not_for_import(path) or path.suffix.lower() not in PDF_SUFFIXES:
+            continue
+        try:
+            doc = ConradInvoiceParser().parse_pdf(path.read_bytes(), filename=f"file{number}.pdf")
+        except ValueError:
+            continue  # reported by test_real_document
+        doc.update(supplier="Conrad Electronic SE", file_name=f"Conrad file {number}")
+        (confirmations if doc["document_type"] == "order_confirmation" else invoices).append(doc)
+    if not confirmations:
+        pytest.skip("no Conrad order confirmations in the samples")
+    refused = 0
+    for confirmation in confirmations:
+        try:
+            check_batch(invoices + [confirmation])
+        except ParserError as exc:
+            refused += 1
+            invoice = next(i for i in invoices if set(i["order_numbers"]) & set(confirmation["order_numbers"]))
+            days = (invoice["invoice_date"] - confirmation["invoice_date"]).days
+            if exc.code != "CONRAD_CONFIRMATION_HAS_INVOICE" or not 0 <= days <= 60:
+                pytest.fail(f"{confirmation['file_name']}: {exc.code}, invoice {days} days after the order", pytrace=False)
+    print(f"Conrad: {len(confirmations)} order confirmations, {len(invoices)} invoices, "
+          f"{refused} confirmation(s) refused for an invoice of the same order")

@@ -9,6 +9,10 @@ markers that identify it) and one sample.
 
 Conrad prints GROSS prices. The net unit price is derived per line from the
 tax class legend of the document.
+
+Layout C is not an invoice: the order-confirmation e-mail ("Ihre Bestelleingangsbestätigung") that Conrad sent
+until July 2020 instead of a PDF invoice, saved from Apple Mail as PDF (ADR 0018). It has no title and no tax block,
+so it is recognised before the title check and finished by ``_finish_confirmation``.
 """
 
 from __future__ import annotations
@@ -16,7 +20,8 @@ from __future__ import annotations
 import io
 import re
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Callable
 
 from .errors import ParserError
@@ -35,6 +40,21 @@ ROW_TOLERANCE = 3.0
 
 _CENT = Decimal("0.01")
 _FOUR = Decimal("0.0001")
+
+# Order numbers an invoice shows (only layout B prints one, in its internal remarks; ADR 0018, D6 a).
+ORDER_NO_RE = re.compile(r"Interne Vermerke:\s*D_IN\s*(\d{10})\b")
+
+# Layout C (order confirmations): the last order the owner received without a PDF invoice (ADR 0018, D1).
+CONFIRMATION_CUTOFF = date(2020, 7, 20)
+CONFIRMATION_VAT = Decimal("19")  # assumed for every line, the e-mail names no rate (ADR 0018, D2)
+CONFIRMATION_SKIP_LIST = "Conrad order confirmations"  # name of their list in the mapping's skip_keywords
+CONFIRMATION_PREFIX = "BE-"  # document number BE-<Bestellnummer>: never equal to an invoice number (ADR 0018)
+TABLE_HEAD_C = r"^\s*Menge\s+Artikel\s+Bezeichnung\s+Einzelpreis\s+Summe\s*$"
+# The two money formats of the e-mails, one per document: "0,33 €" (until 2017) and "EUR 0.51" (later).
+MONEY_C = {
+    "comma": r"-?\d{1,3}(?:\.\d{3})*,\d{2,5}\s*€",
+    "point": r"EUR\s*-?\d{1,3}(?:,\d{3})*\.\d{2,5}",
+}
 
 
 @dataclass
@@ -66,6 +86,7 @@ class _RawDocument:
     tax_rows: list[_TaxRow] = field(default_factory=list)
     legend: dict[str, Decimal] = field(default_factory=dict)
     endbetrag: Decimal | None = None
+    order_numbers: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -131,6 +152,10 @@ def _document_title(pages: list[dict[str, Any]]) -> str:
 # customer-card page, then the invoice.
 _BUNDLE_FIRST_TITLES = ("lieferschein",)
 _BUNDLE_OTHER_TITLES = ("lieferschein", "kundenkarte", "conrad kundenkarte")
+# Titles a refusal may quote. Anything else is not quoted: without a bold title the first text line is taken, and in
+# an e-mail that is the greeting with the customer's name (ADR 0018, addendum 5).
+_KNOWN_TITLES = _BUNDLE_OTHER_TITLES + ("rechnung", "gutschrift", "auftragsbestätigung", "bestellbestätigung",
+                                        "angebot", "mahnung", "zahlungserinnerung", "storno", "stornorechnung")
 
 
 def _invoice_pages_of_bundle(pages: list[dict[str, Any]], first_title: str) -> tuple[int, int] | None:
@@ -479,6 +504,158 @@ def _read_layout_b(ctx: _Context) -> _RawDocument:
     return raw
 
 
+# --------------------------------------------------------------------------- layout C (order-confirmation e-mail)
+
+
+def _money_format_c(text: str) -> str:
+    """The one money format of the document, from its "Gesamtpreis" line: "comma" or "point"."""
+    found = [name for name, amount in MONEY_C.items()
+             if re.search(rf"^\s*Gesamtpreis\s+{amount}\s*$", text, flags=re.MULTILINE)]
+    if len(found) != 1:
+        raise ParserError("CONRAD_MONEY_FORMAT_UNKNOWN",
+                          "Das Zahlenformat der Bestelleingangsbestätigung ist nicht erkennbar "
+                          "(erwartet: 'Gesamtpreis 1,23 €' oder 'Gesamtpreis EUR 1.23').")
+    return found[0]
+
+
+def _money_c(value: str, money_format: str) -> Decimal:
+    """An amount in the document's own format; "." is a decimal point in the point format, never a thousands mark."""
+    text = re.sub(r"\s", "", value).replace("EUR", "").replace("€", "")
+    text = text.replace(".", "").replace(",", ".") if money_format == "comma" else text.replace(",", "")
+    try:
+        return Decimal(text)
+    except InvalidOperation as exc:
+        raise ParserError("FORMAT_INVALID_NUMBER", f"Invalid numeric value: {value!r}") from exc
+
+
+def _read_layout_c(ctx: _Context) -> _RawDocument:
+    """From the table head to "Gesamtpreis"; the mail header above and the terms pages below are never read."""
+    text = ctx.text
+    number = re.search(r"Bestellnummer:\s*(\d+)", text)
+    if not number:
+        raise ParserError("CONRAD_NO_DOCUMENT_NUMBER", "Conrad-Bestellnummer wurde in der Bestellübersicht nicht gefunden.")
+    received = re.search(r"Bestelleingang:\s*(\d{1,2}\.\d{1,2}\.\d{4})", text)
+    if not received:
+        raise ParserError("CONRAD_NO_DOCUMENT_DATE", "Conrad-Bestelleingang (Datum) wurde nicht gefunden.")
+    order_date = parse_date(received.group(1), locale="de")
+    if order_date > CONFIRMATION_CUTOFF:
+        raise ParserError(
+            "CONRAD_CONFIRMATION_AFTER_CUTOFF",
+            f"Bestelleingangsbestätigung vom {order_date:%d.%m.%Y}: nur Bestellungen bis {CONFIRMATION_CUTOFF:%d.%m.%Y} "
+            "werden aus der Bestätigung gelesen; für spätere gibt es eine Rechnung von Conrad, bitte diese importieren.",
+        )
+    money_format = _money_format_c(text)
+    amount = MONEY_C[money_format]
+    raw = _RawDocument(invoice_no=CONFIRMATION_PREFIX + number.group(1), invoice_date=order_date,
+                       order_numbers=[number.group(1)])
+
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if re.match(TABLE_HEAD_C, line)), None)
+    if start is None:
+        raise ParserError("CONRAD_NO_TABLE_HEADER", "Conrad-Tabellenkopf (Menge Artikel Bezeichnung) wurde nicht gefunden.")
+    item_re = re.compile(rf"^(?P<qty>\d+)\s+(?P<unit>Stück|Set\(s\))\s+(?P<no>\d{{6,7}})\s+(?P<desc>.+?)\s+"
+                         rf"(?P<price>{amount})\s+(?P<total>{amount})$")
+    total_re = re.compile(rf"^(?P<label>[^\d\s-].*?)\s+(?P<amount>{amount})$")
+    for line in lines[start + 1:]:
+        stripped = normalise_unicode_text(line)
+        if not stripped or stripped.startswith("Lieferung:"):
+            continue
+        item = item_re.match(stripped)
+        if item:
+            description = item.group("desc").strip()
+            if item.group("unit") == "Set(s)" and "set" not in description.casefold():
+                description += " (Set)"  # the number ordered is a number of sets (ADR 0018, D5)
+            raw.lines.append(_RawLine(supplier_part_no=item.group("no"), description=description,
+                                      quantity=int(item.group("qty")), tax_class="",
+                                      printed_unit_price=_money_c(item.group("price"), money_format),
+                                      total=_money_c(item.group("total"), money_format)))
+            continue
+        total = total_re.match(stripped)
+        if total:
+            label, value = total.group("label").strip(), _money_c(total.group("amount"), money_format)
+            if label.casefold() == "gesamtpreis":
+                raw.endbetrag = value
+                break
+            if label.casefold() == "zwischensumme":
+                continue  # a subtotal, not a charge
+            if value < 0:
+                raw.discounts.append((label, value))
+                continue
+            if CHARGE_LABEL_RE.match(label):
+                raw.charges.append((label, value))
+                continue
+        raise ParserError("CONRAD_LINE_UNREADABLE", f"Zeile der Bestellübersicht nicht lesbar: {stripped[:70]!r}.")
+    return raw
+
+
+def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dict[str, Any]:
+    """Result of layout C: checks a and d (no tax block), 19 % assumed, free lines skipped (ADR 0018)."""
+    label = f"{filename} ({raw.invoice_no})" if filename else raw.invoice_no
+    if not raw.lines:
+        raise ParserError("CONRAD_NO_LINES", f"{label}: Es konnten keine Conrad-Zeilen gelesen werden.")
+    if raw.endbetrag is None:
+        raise ParserError("CONRAD_NO_TOTAL", f"{label}: Der Gesamtpreis wurde nicht gefunden.")
+
+    warnings: list[str] = []
+    warning_codes: list[str] = []
+    discount_total, charges_total = _check_a(raw, label, warnings, warning_codes)
+    factor = Decimal(1) + CONFIRMATION_VAT / Decimal(100)
+    lines, skipped = [], []
+    for position, raw_line in enumerate(raw.lines, start=1):
+        if raw_line.quantity <= 0:
+            raise ParserError("CONRAD_QUANTITY_NOT_POSITIVE", f"{label}: Menge von {raw_line.supplier_part_no} ist nicht positiv.")
+        gross_unit = _check_d(raw_line, 1, label, warnings, warning_codes)
+        line = {
+            "supplier": supplier,
+            "position": str(position),
+            "supplier_part_no": raw_line.supplier_part_no,
+            "mf_part_no": "",
+            "description": raw_line.description,
+            "quantity": raw_line.quantity,
+            "unit_price": (gross_unit / factor).quantize(_FOUR, rounding=ROUND_HALF_UP),
+            "gross_unit_price": gross_unit,
+            "printed_unit_price_gross": raw_line.printed_unit_price,
+            "line_total_gross": raw_line.total,
+            "vat_rate": CONFIRMATION_VAT,
+            "tax_class": "",
+            "currency": "EUR",
+        }
+        if raw_line.total == 0:
+            skipped.append({**line, "reason": "free"})  # free goods (ADR 0018, D3)
+        else:
+            lines.append(line)
+
+    notes = [f"MwSt.-Satz {CONFIRMATION_VAT} % angenommen (die Bestelleingangsbestätigung nennt keinen Satz); "
+             "Nettopreis = Bruttopreis / 1,19."]
+    for text, value in raw.discounts:
+        shown = f"{value:.2f}".replace(".", ",")
+        notes.append(f"Rabatt: {text} {shown} (nicht auf die Zeilen verteilt; Preise nur Richtwerte)")
+
+    return {
+        "supplier": supplier,
+        "document_type": "order_confirmation",
+        "document_title": "Bestelleingangsbestätigung",
+        "layout": "C",
+        "invoice_no": raw.invoice_no,
+        "invoice_date": raw.invoice_date,
+        "price_basis": "gross",
+        "net_total": None,  # not printed
+        "gross_total": raw.endbetrag,
+        "document_total": raw.endbetrag,
+        "discount_total": discount_total,
+        "charges_total": charges_total,
+        "notes": notes,
+        "lines": lines,
+        "skipped": skipped,
+        "order_numbers": list(raw.order_numbers),
+        "skip_existing": True,  # parts that exist already are not touched (ADR 0018, D6)
+        "skip_list": CONFIRMATION_SKIP_LIST,  # the mapping's skip list for these e-mails, not the invoices' (ADR 0018)
+        "warning": "\n".join(warnings),
+        "warnings": warnings,
+        "warning_codes": warning_codes,
+    }
+
+
 # --------------------------------------------------------------------------- layout registry
 
 
@@ -508,7 +685,18 @@ _LAYOUTS = (
         markers=(("Bestell-Nr.", _contains("Bestell-Nr.")), ("NETTO-Summenzeile", _matches(rf"^\s*NETTO\s+{AMOUNT}"))),
         reader=_read_layout_b,
     ),
+    _Layout(
+        name="C",
+        markers=(("Bestellübersicht", _contains("Bestellübersicht")), ("Bestelleingang:", _contains("Bestelleingang:")),
+                 ("Tabellenkopf Menge/Artikel/Bezeichnung", _matches(TABLE_HEAD_C))),
+        reader=_read_layout_c,
+    ),
 )
+
+
+def _is_order_confirmation(text: str) -> bool:
+    cleaned = normalise_unicode_text(text)
+    return all(check(cleaned) for _label, check in _LAYOUTS[2].markers)
 
 
 def detect_layout(text: str) -> _Layout:
@@ -533,17 +721,8 @@ def detect_layout(text: str) -> _Layout:
 # --------------------------------------------------------------------------- shared checks and result
 
 
-def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dict[str, Any]:
-    label = f"{filename} ({raw.invoice_no})" if filename else raw.invoice_no
-    if not raw.lines:
-        raise ParserError("CONRAD_NO_LINES", f"{label}: Es konnten keine Conrad-Zeilen gelesen werden.")
-    if not raw.tax_rows:
-        raise ParserError("CONRAD_NO_TAX_BLOCK", f"{label}: Der Steuerblock (Nettowert und Umsatzsteuer) wurde nicht gefunden.")
-    if raw.endbetrag is None:
-        raise ParserError("CONRAD_NO_TOTAL", f"{label}: Der Endbetrag wurde nicht gefunden.")
-
-    warnings = []
-    warning_codes: list[str] = []
+def _check_a(raw: _RawDocument, label: str, warnings: list[str], warning_codes: list[str]) -> tuple[Decimal, Decimal]:
+    """Check a: line totals + discounts + charges = final amount. Returns (discount total, charges total)."""
     discount_total = sum((amount for _text, amount in raw.discounts), Decimal("0.00"))
     charges_total = sum((amount for _text, amount in raw.charges), Decimal("0.00"))
     lines_total = sum((line.total for line in raw.lines), Decimal("0.00"))
@@ -554,6 +733,35 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
             f"+ Versandkosten {charges_total:.2f} "
             f"!= Endbetrag {raw.endbetrag:.2f})."
         )
+    return discount_total, charges_total
+
+
+def _check_d(raw_line: _RawLine, divisor: int, label: str, warnings: list[str], warning_codes: list[str]) -> Decimal:
+    """Check d: line total / quantity = printed unit price (per piece). Returns the gross unit price (4 decimals)."""
+    gross_unit = (raw_line.total / Decimal(raw_line.quantity)).quantize(_FOUR, rounding=ROUND_HALF_UP)
+    printed_per_piece = raw_line.printed_unit_price / Decimal(divisor)
+    deviation = abs(raw_line.total / Decimal(raw_line.quantity) - printed_per_piece)
+    if deviation > Decimal("0.005"):
+        warning_codes.append("CONRAD_CHECK_D")
+        warnings.append(
+            f"{label}: Prüfung d fehlgeschlagen für {raw_line.supplier_part_no} "
+            f"(Gesamtpreis ÷ Menge = {gross_unit:.4f}, gedruckter Einzelpreis {printed_per_piece:.4f})."
+        )
+    return gross_unit
+
+
+def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dict[str, Any]:
+    label = f"{filename} ({raw.invoice_no})" if filename else raw.invoice_no
+    if not raw.lines:
+        raise ParserError("CONRAD_NO_LINES", f"{label}: Es konnten keine Conrad-Zeilen gelesen werden.")
+    if not raw.tax_rows:
+        raise ParserError("CONRAD_NO_TAX_BLOCK", f"{label}: Der Steuerblock (Nettowert und Umsatzsteuer) wurde nicht gefunden.")
+    if raw.endbetrag is None:
+        raise ParserError("CONRAD_NO_TOTAL", f"{label}: Der Endbetrag wurde nicht gefunden.")
+
+    warnings: list[str] = []
+    warning_codes: list[str] = []
+    discount_total, charges_total = _check_a(raw, label, warnings, warning_codes)
     net_sum = sum((row.net for row in raw.tax_rows), Decimal("0.00"))
     vat_sum = sum((row.vat for row in raw.tax_rows), Decimal("0.00"))
     if net_sum + vat_sum != raw.endbetrag:
@@ -576,15 +784,7 @@ def _finish(raw: _RawDocument, layout: str, filename: str, supplier: str) -> dic
     for position, raw_line in enumerate(raw.lines, start=1):
         if raw_line.quantity <= 0:
             raise ParserError("CONRAD_QUANTITY_NOT_POSITIVE", f"{label}: Menge von {raw_line.supplier_part_no} ist nicht positiv.")
-        gross_unit = (raw_line.total / Decimal(raw_line.quantity)).quantize(_FOUR, rounding=ROUND_HALF_UP)
-        printed_per_piece = raw_line.printed_unit_price / Decimal(_per_unit_divisor(raw_line.description))
-        deviation = abs(raw_line.total / Decimal(raw_line.quantity) - printed_per_piece)
-        if deviation > Decimal("0.005"):
-            warning_codes.append("CONRAD_CHECK_D")
-            warnings.append(
-                f"{label}: Prüfung d fehlgeschlagen für {raw_line.supplier_part_no} "
-                f"(Gesamtpreis ÷ Menge = {gross_unit:.4f}, gedruckter Einzelpreis {printed_per_piece:.4f})."
-            )
+        gross_unit = _check_d(raw_line, _per_unit_divisor(raw_line.description), label, warnings, warning_codes)
         rate = raw.legend.get(raw_line.tax_class)
         if rate is None:
             missing_classes.setdefault(raw_line.tax_class, []).append(raw_line.supplier_part_no)
@@ -683,12 +883,18 @@ class ConradInvoiceParser:
         if not text:
             raise ParserError("PDF_NO_TEXT", "Der Belegtext ist leer.")
 
+        if _is_order_confirmation(text):
+            layout = detect_layout(text)  # refuses a document that also carries the markers of layout A or B
+            raw = layout.reader(_Context(pages=pages, text=text))
+            return _finish_confirmation(raw, filename=filename, supplier=self.supplier)
+
         title = _document_title(pages)
         notes: list[str] = []
         if title.casefold() != "rechnung":
             invoice_pages = _invoice_pages_of_bundle(pages, title)
             if not invoice_pages:
-                raise ParserError("CONRAD_UNSUPPORTED_DOCUMENT_TYPE", f"Nicht unterstützter Belegtyp bei Conrad: {title or 'Titel nicht erkannt'} (erwartet: Rechnung).")
+                shown = title if title.casefold() in _KNOWN_TITLES else "Titel nicht erkannt"
+                raise ParserError("CONRAD_UNSUPPORTED_DOCUMENT_TYPE", f"Nicht unterstützter Belegtyp bei Conrad: {shown} (erwartet: Rechnung).")
             first, last = invoice_pages
             notes.append(f"Sammel-PDF ({title}, ...): gelesen wurde nur die Rechnung auf Seite {first + 1}"
                          f"{'' if first == last else f' bis {last + 1}'} von {len(pages)}.")
@@ -699,4 +905,5 @@ class ConradInvoiceParser:
         raw = layout.reader(_Context(pages=pages, text=text))
         result = _finish(raw, layout=layout.name, filename=filename, supplier=self.supplier)
         result["notes"] = notes + result["notes"]
+        result["order_numbers"] = list(dict.fromkeys(ORDER_NO_RE.findall(text)))
         return result

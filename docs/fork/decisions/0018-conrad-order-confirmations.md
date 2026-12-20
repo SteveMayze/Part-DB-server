@@ -86,3 +86,12 @@ invoices exist and were imported already.
    it is a known document title (it can hold the owner's name); the code is unchanged.
 6. **Part-DB side of D6:** accepted as found. Only a same-run refusal is implemented; no order number is looked up
    in Part-DB.
+
+## Implementation notes (CO1, 2026-12-20; for the owner to confirm in CO2)
+
+- **Skip list scoped to the e-mails.** The mapping's skip lists are per supplier; a list under `Conrad` would also
+  filter Conrad invoices (12 of the 149 invoice lines in the samples, for example chargers, a bag, button cells), which
+  would change invoice behaviour. The list is therefore named `Conrad order confirmations`, and only layout-C results
+  use it. Moving it to `Conrad` later is a one-line change in the mapping, if the owner wants invoices filtered too.
+- Free lines (0.00) are skipped by the parser (`SKIPPED (free)`); the plan shows `SKIP_EXISTS` lines in the
+  document's lines only.
