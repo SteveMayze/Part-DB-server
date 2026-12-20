@@ -47,7 +47,6 @@ ORDER_NO_RE = re.compile(r"Interne Vermerke:\s*D_IN\s*(\d{10})\b")
 # Layout C (order confirmations): the last order the owner received without a PDF invoice (ADR 0018, D1).
 CONFIRMATION_CUTOFF = date(2020, 7, 20)
 CONFIRMATION_VAT = Decimal("19")  # assumed for every line, the e-mail names no rate (ADR 0018, D2)
-CONFIRMATION_SKIP_LIST = "Conrad order confirmations"  # name of their list in the mapping's skip_keywords
 CONFIRMATION_PREFIX = "BE-"  # document number BE-<Bestellnummer>: never equal to an invoice number (ADR 0018)
 TABLE_HEAD_C = r"^\s*Menge\s+Artikel\s+Bezeichnung\s+Einzelpreis\s+Summe\s*$"
 # The two money formats of the e-mails, one per document: "0,33 €" (until 2017) and "EUR 0.51" (later).
@@ -649,7 +648,6 @@ def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dic
         "skipped": skipped,
         "order_numbers": list(raw.order_numbers),
         "skip_existing": True,  # parts that exist already are not touched (ADR 0018, D6)
-        "skip_list": CONFIRMATION_SKIP_LIST,  # the mapping's skip list for these e-mails, not the invoices' (ADR 0018)
         "warning": "\n".join(warnings),
         "warnings": warnings,
         "warning_codes": warning_codes,

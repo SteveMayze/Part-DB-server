@@ -1,6 +1,6 @@
 # ADR 0018: Conrad order confirmations before July 2020 (CO0)
 
-- Status: accepted (owner's decisions of 2026-12-20; acceptance of the implementation follows in CO2)
+- Status: accepted (owner's decisions of 2026-12-20; implementation accepted in CO2, 2026-12-20)
 - Date: 2026-12-20
 - Phase: CO0 of `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`
 - Findings: `docs/fork/invoice-import/conrad-order-confirmations.md`
@@ -95,3 +95,18 @@ invoices exist and were imported already.
   use it. Moving it to `Conrad` later is a one-line change in the mapping, if the owner wants invoices filtered too.
 - Free lines (0.00) are skipped by the parser (`SKIPPED (free)`); the plan shows `SKIP_EXISTS` lines in the
   document's lines only.
+
+## Addendum 2026-12-20 (CO2, owner's acceptance)
+
+- **CO2 accepted** by the owner. Evidence: a real `apply` of one order-confirmation e-mail (2016, comma format) on the
+  Mac against the live Part-DB, after a backup: 4 parts created; a read-only check showed for each the planned stock
+  in the chosen location, the `Conrad` entry with the article number, the net price (gross / 1.19), one **private**
+  copy of the e-mail, the tags `import:conrad` and `doc:BE-...`, "order confirmation" in the comment and "Needs
+  review". An already imported Conrad invoice planned as `ALREADY APPLIED`. A real apply with `SKIPPED (exists)`
+  lines and the same-run refusal with real files were offered as optional checks and not reported; both are covered by
+  tests and by the CO1 read-only plan.
+- **Skip list for invoices too** (owner, replaces the first implementation note): the list is now the mapping's
+  `Conrad` list and filters Conrad invoices as well, for consistency (12 of the 149 invoice lines in the samples). The
+  special list name and the result field `skip_list` were removed. Parts that already came in through invoices with
+  such lines stay as they are; the owner corrects them by hand if wanted (out of scope).
+- The synthetic layout-B golden file lost one row (a bag, "TASCHE", now skipped); the change is intended.

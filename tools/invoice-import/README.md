@@ -50,7 +50,7 @@ Both money formats are read (`0,33 €` until 2017, `EUR 0.51` later; one per do
 `BE-<Bestellnummer>` (tag `doc:BE-...`), so it never equals an invoice number; the date is the Bestelleingang.
 Prices are gross and become net with an **assumed 19 %** (a note says so); vouchers are a note, not spread over the
 lines. A `Set(s)` line keeps the number of sets and gets ` (Set)` in its description. Lines with total 0.00
-(`SKIPPED (free)`) and lines on the list `Conrad order confirmations` of the mapping (`SKIPPED (not a part: ...)`;
+(`SKIPPED (free)`) and lines on the `Conrad` skip list of the mapping (`SKIPPED (not a part: ...)`;
 ink, smoke detectors, tools, test leads, batteries, ...) are not imported. Refused: e-mails of orders after
 2020-07-20 (`CONRAD_CONFIRMATION_AFTER_CUTOFF`: import the invoice), and a batch that holds a confirmation together
 with the Conrad invoice of the same order (`CONRAD_CONFIRMATION_HAS_INVOICE`: the invoice wins, leave the e-mail out).
@@ -137,9 +137,9 @@ rate, an English document, or that only the invoice page of a bundle was read). 
 
 **Skipped lines** (ELV kits, and lines whose article number or description contains a word of the supplier's
 `skip_keywords` list in the mapping) are printed under `SKIPPED` (and as `SKIPPED (...)` lines in `plan`) and left
-out of the CSV and the import. The default lists (ELV, and `Conrad order confirmations`, which only the Conrad
-order-confirmation e-mails use; Conrad invoices are not filtered) are in `mappings/default.yaml`; to change one, copy
-it into `local/invoice-import-map.yaml`, where it replaces the default list of that name. The
+out of the CSV and the import. The default lists (ELV, and Conrad for invoices and order-confirmation e-mails, ADR 0018)
+are in `mappings/default.yaml`; to change one, copy it into `local/invoice-import-map.yaml`, where it replaces the
+default list of that supplier. The
 summary table has a `skipped` column, so a `lines net` far below `doc net` is explained. In `plan` and `apply`, each
 line shows its position on the document (where the document has positions) and the lines are listed in the
 document's order, part lines and skipped lines together.

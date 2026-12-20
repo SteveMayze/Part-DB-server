@@ -114,7 +114,8 @@ CSV and part show it.
 
 **D3 and zero lines.** The list goes into `mappings/default.yaml` as `skip_keywords: Conrad order confirmations:`
 (CO1: not under `Conrad`, because that list would also filter Conrad invoices, 12 of their 149 sample lines); the
-layout-C result names it in `skip_list`, and the existing `apply_skip_list` uses it. Lines with total 0.00 are moved to `skipped` by the parser with reason `free` (shown
+layout-C result names it in `skip_list`, and the existing `apply_skip_list` uses it. **Changed in CO2 (owner):** the
+list is `skip_keywords: Conrad:` and filters Conrad invoices too; `skip_list` was removed. Lines with total 0.00 are moved to `skipped` by the parser with reason `free` (shown
 `SKIPPED (free)`); they still count in check a. This applies to layout C only.
 
 **D1.** `CONFIRMATION_CUTOFF = date(2020, 7, 20)` in `conrad.py`; a later Bestelleingang is refused with
