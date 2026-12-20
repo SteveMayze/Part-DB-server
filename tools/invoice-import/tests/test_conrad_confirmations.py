@@ -300,3 +300,90 @@ def test_forced_reapply_marks_lines_of_this_confirmation_done(api, fake, tmp_pat
     again = _plan(api, tmp_path, pdf)
     assert [a.kind for a in again.documents[0].actions] == [DONE] * 3
     assert again.already_applied
+
+
+# --------------------------------------------------------------------------- 2015 template (ADR 0018, 2015 addendum)
+
+
+def test_2015_template_is_read_from_word_positions():
+    doc = parse(fx.make_layout_c2015_pdf())
+    assert doc["layout"] == "C-2015" and doc["document_type"] == "order_confirmation"
+    assert doc["invoice_no"] == "BE-1000000003" and doc["invoice_date"].isoformat() == "2015-09-17"
+    assert doc["warning_codes"] == [] and doc["gross_total"] == Decimal("45.53")
+    assert [(l["supplier_part_no"], l["quantity"]) for l in doc["lines"]] == [
+        ("1000301", 50), ("1000302", 10), ("1000303", 1), ("1000304", 1)]
+    first = doc["lines"][0]
+    assert first["line_total_gross"] == Decimal("20.00")  # "€" and amount on different rows
+    assert first["printed_unit_price_gross"] == Decimal("0.40") and first["unit_price"] == Decimal("0.3361")
+
+
+def test_2015_descriptions_mpn_pieces_and_pack():
+    lines = parse(fx.make_layout_c2015_pdf())["lines"]
+    assert lines[0]["description"] == "Keramik-Kondensator 22 µF 16 V (Test) 3.2 x 2.5 mm Testhersteller TEST-SERIE TST100022"
+    assert lines[0]["mf_part_no"] == "TST100022"  # the word before "1 St."; "1 St." itself is dropped
+    assert lines[1]["description"].endswith("TSTL-2R2M 10 St.") and lines[1]["mf_part_no"] == "TSTL-2R2M"  # N > 1 kept
+    assert lines[1]["quantity"] == 10  # not multiplied or divided by the pack size
+    assert lines[2]["description"] == "Flexible Steckbrücken Test-Set Länge 100 mm (Pack)" and lines[2]["mf_part_no"] == ""
+    assert lines[3]["mf_part_no"] == ""
+
+
+def test_2015_vat_is_not_a_charge_but_a_check():
+    doc = parse(fx.make_layout_c2015_pdf())
+    assert doc["charges_total"] == Decimal("5.95")  # Versandkostenpauschale only
+    wrong_vat = parse(fx.make_layout_c2015_pdf(vat="6,00"))
+    assert wrong_vat["warning_codes"] == ["CONRAD_CHECK_F"]
+    no_shipping = parse(fx.make_layout_c2015_pdf(shipping=None, vat="6,32", endbetrag="39,58"))
+    assert no_shipping["warning_codes"] == [] and no_shipping["charges_total"] == Decimal("0.00")
+
+
+def test_2015_wrong_total_is_a_warning():
+    doc = parse(fx.make_layout_c2015_pdf(endbetrag="46,53", vat="7,43"))
+    assert doc["warning_codes"] == ["CONRAD_CHECK_A"]
+
+
+def test_2015_voucher_is_a_discount():
+    doc = parse(fx.make_layout_c2015_pdf(extra_rows=[("Gutschein", "-5,00")], endbetrag="40,53", vat="6,47"))
+    assert doc["warning_codes"] == [] and doc["discount_total"] == Decimal("-5.00")
+
+
+def test_2015_mpn_needs_a_digit():
+    items = fx.c2015_standard_items()[:1]
+    items[0]["rows"][4] = ("", "", "Testgehäuse 1 St.")
+    doc = parse(fx.make_layout_c2015_pdf(items=items, endbetrag="25,95", vat="4,14"))
+    assert doc["lines"][0]["mf_part_no"] == "" and doc["lines"][0]["description"].endswith("Testgehäuse")
+
+
+def test_2015_refusals():
+    items = fx.c2015_standard_items()
+    items[1]["rows"][1] = ("", "1000302 1000305", "")  # two article numbers in one block
+    assert refused(lambda: parse(fx.make_layout_c2015_pdf(items=items))) == "CONRAD_LINE_UNREADABLE"
+    assert refused(lambda: parse(fx.make_layout_c2015_pdf(header_total="45.53"))) == "CONRAD_MONEY_FORMAT_UNKNOWN"
+    assert refused(lambda: parse(fx.make_layout_c2015_pdf(extra_rows=[("Mindermengenzuschlag", "2,00")]))) \
+        == "CONRAD_LINE_UNREADABLE"
+    assert refused(lambda: parse(fx.make_layout_c2015_pdf(received="21.07.2020 10:00:00"))) \
+        == "CONRAD_CONFIRMATION_AFTER_CUTOFF"
+
+
+def test_2015_template_needs_word_positions():
+    lines = fx.confirmation_lines(totals=["Versandkostenpauschale € 5,95", "Mehrwertsteuer € 3,51", "Endbetrag € 21,99"])
+    lines[5] = "Gesamtsumme dieser Bestellung: € 21,99"
+    assert refused(lambda: text_doc(lines)) == "CONRAD_NO_WORD_POSITIONS"
+
+
+def test_unknown_template_has_its_own_code():
+    lines = fx.confirmation_lines(totals=["Versandkosten EUR 0.00", "Summe EUR 16.04"])
+    assert refused(lambda: text_doc(lines)) == "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN"
+
+
+def test_later_templates_are_detected_as_before():
+    assert parse(fx.make_layout_c_pdf())["layout"] == "C"
+    assert parse(fx.make_layout_c_pdf(money="comma"))["layout"] == "C"
+    # a "Gesamtpreis" in the terms after the table does not matter: the first totals word after the head decides
+    assert parse(fx.make_layout_c2015_pdf())["layout"] == "C-2015"
+
+
+def test_2015_mpn_names_the_part(api, fake, tmp_path):
+    plan = _plan(api, tmp_path, fx.make_layout_c2015_pdf())
+    rows = [a.row for a in plan.documents[0].actions]
+    assert [r.mpn for r in rows] == ["TST100022", "TSTL-2R2M", "", ""]
+    assert rows[0].name == "TST100022" and [a.kind for a in plan.documents[0].actions] == [NEW] * 4

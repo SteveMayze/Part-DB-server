@@ -7,8 +7,14 @@
 <ul>{% for name, code, explanation, message in failed %}
   <li><strong>{{ name }}</strong>: <code>{{ code }}</code>{% if explanation %}: {{ explanation }}{% endif %}<br><small>{{ message }}</small></li>
 {% endfor %}</ul>
+{% set ns = namespace(template=false) %}{% for f in failed %}{% if f[1] == "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN" %}{% set ns.template = true %}{% endif %}{% endfor %}
+{% if ns.template %}
+<p class="hint">The file is a Conrad order confirmation, but in a template the tool does not know yet. Keep the file;
+the reader has to learn this template first (ADR 0018).</p>
+{% else %}
 <p class="hint">Typical causes: a credit note or order confirmation instead of an invoice, a scanned PDF without text,
 the wrong supplier chosen.</p>
+{% endif %}
 {% else %}
 <p class="error">{{ text }}</p>
 {% endif %}

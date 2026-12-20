@@ -110,3 +110,32 @@ invoices exist and were imported already.
   special list name and the result field `skip_list` were removed. Parts that already came in through invoices with
   such lines stay as they are; the owner corrects them by hand if wanted (out of scope).
 - The synthetic layout-B golden file lost one row (a bag, "TASCHE", now skipped); the change is intended.
+
+## Addendum 2026-12-20 (CO3/CO4: the 2015 template)
+
+Plan: `docs/prompts/CONRAD-CONFIRMATION-2015.md`. One sample from 2015 uses an older e-mail template: euro sign first
+(`€ 0,40`), no `Gesamtpreis` but `Versandkostenpauschale`, `Mehrwertsteuer` (included in the prices) and `Endbetrag`,
+rows spread over several text lines (quantity above and unit below the article number, wrapped descriptions, a line
+total split over two lines), the unit `Pack`, descriptions ending in `<MPN> 1 St.`, delivery rows
+`Lieferung in 1 bis 3 Tagen`. The owner has no further samples of it.
+
+1. **Design (Claude's recommendation, accepted with the owner's "go"):** layout C keeps its markers and detection.
+   Inside it, a `Gesamtpreis` line selects the 2016-2020 reader unchanged; `Endbetrag` without `Gesamtpreis`
+   selects a 2015 reader that works from word positions (columns from the table head, one block per item ending at
+   its `Lieferung` row, exactly one article number per block). The result says `layout: "C-2015"`. The shared
+   finish (cut-off, `BE-` number, 19 %, skip list, D6, D7) is the same.
+   The template is decided by the first `Gesamtpreis` or `Endbetrag` line after the table head, on the table's own
+   page (all 37 samples have their totals there), so text in the terms pages cannot decide it. Checked: all other
+   real samples of every supplier (193) give results identical to before; only the 2015 file changed (refused ->
+   read).
+2. **Money:** a third format, `€ 0,40`, chosen per document from the header line `Gesamtsumme dieser Bestellung:`.
+3. **Totals:** `Versandkostenpauschale` is a charge; `Mehrwertsteuer` is not a charge, it checks the assumed 19 %
+   (warning `CONRAD_CHECK_F` if it differs from Endbetrag x 19/119 by more than a cent); `Endbetrag` is the total.
+4. **Q1 `Pack`** (owner): like `Set(s)`: the quantity as ordered, ` (Pack)` added unless the description says "pack".
+5. **Q2 `1 St.`** (owner: "St." is "Stück", one item): removed from the description. A larger `N St.` (not seen)
+   stays in the description and does not divide the quantity.
+6. **Q3 MPN** (owner): for the 2015 template only, the word in front of `N St.` is written as manufacturer part number
+   (the part is then named after it); no manufacturer. 2016-2020 descriptions stay without MPN.
+7. **Q4:** no further samples (owner).
+8. **Q5** (owner): new error `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN` for a Conrad order e-mail whose totals block is
+   neither `Gesamtpreis` nor `Endbetrag`; the web app's refusal page gives a hint that fits it.

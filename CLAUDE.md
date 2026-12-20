@@ -214,6 +214,9 @@ Rules:
   stops quoting the page's first line. See ADR 0018, addendum.
 - 2026-12-20: CO2 accepted (owner's real apply of an order-confirmation e-mail). The Conrad skip list applies to Conrad
   invoices too; parts already imported with such lines stay as they are. See ADR 0018, CO2 addendum.
+- 2026-12-20: 2015 Conrad e-mail template (CO3/CO4): read inside layout C from word positions (`C-2015`); `€ 0,40`
+  money format; `Mehrwertsteuer` only checks the 19 %; `Pack` like `Set(s)`; `1 St.` removed; the word before
+  `N St.` becomes the MPN; new error for an unknown template. See ADR 0018, 2015 addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
@@ -224,5 +227,6 @@ Rules:
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
 - part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
 - Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0-CO2 done (layout C,
-  ADR 0018; accepted 2026-12-20). Runs on the Mac (CLI); the web app's image still has the code before CO1.
+  ADR 0018; accepted 2026-12-20). The 2015 template (`docs/prompts/CONRAD-CONFIRMATION-2015.md`): CO3 and CO4 done,
+  the owner's apply open. Runs on the Mac (CLI); the web app's image still has the code before CO1.
 - Open follow-ups: see the close-out files.

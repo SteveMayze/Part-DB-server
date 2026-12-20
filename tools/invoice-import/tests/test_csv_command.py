@@ -45,6 +45,7 @@ DOCUMENTS = {
     "conrad-layout-a": lambda: fx.make_layout_a_pdf(LAYOUT_A_TEXT.splitlines()[1:]),
     "conrad-layout-b": discount_doc,
     "conrad-layout-c": lambda: fx.make_layout_c_pdf(),
+    "conrad-layout-c2015": lambda: fx.make_layout_c2015_pdf(),
     "reichelt-order": reichelt_doc,
     "digikey-d3": lambda: dx.make_invoice_pdf(dx.standard_lines(), layout="D3"),
     "elv-e2": lambda: ex.make_invoice_pdf(ex.standard_lines()),
@@ -123,7 +124,7 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 2 + 3 + 4 + 4 + 2 + 3  # Conrad A, B (bag skipped), C, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
+    assert len(_read(out)) == 2 + 2 + 3 + 4 + 4 + 4 + 2 + 3  # Conrad A, B (bag skipped), C, C-2015, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
 
 
 # --------------------------------------------------------------------------- safety

@@ -181,6 +181,8 @@ these e-mails for orders **up to and including 2020-07-20**. A one-off job: do i
    - `CONRAD_CONFIRMATION_HAS_INVOICE`: the batch holds the e-mail **and** the Conrad invoice of the same order. The
      invoice wins (it shows what was delivered and billed). Leave the e-mail out.
    - `CONRAD_CONFIRMATION_AFTER_CUTOFF`: an order after 2020-07-20. Conrad sent a PDF invoice for it: import that.
+   - `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`: an order e-mail in a template the tool does not know (all known ones,
+     2015 to 2020, are read). Keep the file; Claude can teach the reader its template.
    - An e-mail whose invoice was imported in an earlier batch is **not** refused (Part-DB does not know order
      numbers), but all its lines then show `SKIPPED (exists: ...)`, so applying it changes nothing.
 5. **Apply** as in step 3 above, then find, enrich and review the new parts as usual (steps 4-6). The parts'

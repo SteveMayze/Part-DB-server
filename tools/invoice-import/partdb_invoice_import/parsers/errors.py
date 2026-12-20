@@ -37,7 +37,7 @@ CODES: dict[str, str] = {
     "CONRAD_NO_DOCUMENT_DATE": "Conrad invoice date not found in the header.",
     "CONRAD_HEADER_LABEL_MISSING": "A header label of the Conrad invoice is missing.",
     "CONRAD_NO_TABLE_HEADER": "The table header of the Conrad invoice was not found.",
-    "CONRAD_NO_WORD_POSITIONS": "Conrad layout B needs word positions from the PDF.",
+    "CONRAD_NO_WORD_POSITIONS": "Conrad layout B (and the 2015 order e-mail) need word positions from the PDF.",
     "CONRAD_LINE_UNREADABLE": "Quantity or tax class of a Conrad line could not be read.",
     "CONRAD_NETTO_ROW_INCOMPLETE": "A NETTO row of the Conrad tax block is incomplete.",
     "CONRAD_NO_LINES": "No lines could be read from the Conrad invoice.",
@@ -46,12 +46,14 @@ CODES: dict[str, str] = {
     "CONRAD_QUANTITY_NOT_POSITIVE": "A Conrad line has a quantity of zero or less.",
     "CONRAD_MONEY_FORMAT_UNKNOWN": "The money format of a Conrad order confirmation (\"0,33 €\" or \"EUR 0.33\") is not recognisable.",
     "CONRAD_CONFIRMATION_AFTER_CUTOFF": "Conrad order confirmations are read only for orders up to 2020-07-20; import the invoice instead.",
+    "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN": "A Conrad order confirmation in an unknown template: its totals block has neither \"Gesamtpreis\" nor \"Endbetrag\".",
     "CONRAD_CONFIRMATION_HAS_INVOICE": "A Conrad invoice for the same order is in the same batch: the invoice wins, leave the confirmation out.",
     # Conrad warnings (self checks)
     "CONRAD_CHECK_A": "Line totals + discounts + charges do not add up to the final amount.",
     "CONRAD_CHECK_B": "Net values + VAT do not add up to the final amount.",
     "CONRAD_CHECK_C": "Net value x rate does not match the printed VAT of a tax class.",
     "CONRAD_CHECK_D": "Line total / quantity does not match the printed unit price.",
+    "CONRAD_CHECK_F": "The printed VAT of a Conrad order confirmation (2015 template) is not 19 % of the final amount.",
     "CONRAD_CHECK_E": "A tax class is missing in the legend; the net price could not be derived.",
     # Reichelt errors
     "REICHELT_NOT_REICHELT": "The document is not from Reichelt.",

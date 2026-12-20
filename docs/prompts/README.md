@@ -11,6 +11,7 @@
 | `GATEWAY-REQUEST-PART-IMPORT.md` | What the gateway must do for the web app (route `/part-import/`, home-page entry). Pasted into a session there (PI8). |
 | `CLOSEOUT-2026-12-05.md`, `CLOSEOUT-2026-12-10.md` | What runs and what is still open, after P0-P7 and after PI0-PI10. |
 | `CONRAD-ORDER-CONFIRMATIONS.md` | Conrad order-confirmation e-mails before July 2020 (no PDF invoice then): phases CO0 to CO2. Samples in `local/samples/Conrad/pre-2020/`. |
+| `CONRAD-CONFIRMATION-2015.md` | The older 2015 template of those e-mails: phases CO3 (investigation) and CO4 (implementation). |
 
 Start each session with: "Read CLAUDE.md, then do phase Pn of docs/prompts/PART-DB-PODMAN-PHASES.md."
 For the PDF import: "Read CLAUDE.md, then do phase In of docs/prompts/INVOICE-IMPORT-PHASES.md."
