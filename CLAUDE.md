@@ -205,6 +205,10 @@ Rules:
   internal network but sends its public host name, because of Part-DB's `TRUSTED_HOSTS`. See ADR 0017, addendum.
 - 2026-12-10: PI9 acceptance met (owner's real import in the browser, banner seen, reboot). PI10: a Part-DB upgrade is
   checked against the web app's container too; web app upgrades go through a pull request like Part-DB's. See ADR 0017.
+- 2026-12-20: Conrad order-confirmation e-mails (CO0): accepted up to Bestelleingang 2020-07-20 as layout C; 19 % VAT
+  assumed; Conrad skip list and 0.00 lines skipped; vouchers as a note; `Set(s)` as ordered with "(Set)"; an article
+  already in Part-DB or earlier in the run is skipped (`SKIPPED (exists)`), the invoice of the same order wins;
+  private PDF copy per new part. Plan: `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`. See ADR 0018.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
