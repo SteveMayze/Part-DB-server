@@ -212,6 +212,8 @@ Rules:
 - 2026-12-20: After CO0 (owner): confirmation number `BE-<Bestellnummer>`; notes stay in the plan only; CSV route
   out of scope for the back-fill; skip list groups A, B and C (51 of 111 sample lines); the unsupported-type refusal
   stops quoting the page's first line. See ADR 0018, addendum.
+- 2026-12-20: CO2 accepted (owner's real apply of an order-confirmation e-mail). The Conrad skip list applies to Conrad
+  invoices too; parts already imported with such lines stay as they are. See ADR 0018, CO2 addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
@@ -221,6 +223,6 @@ Rules:
 - Invoice import I0-I6 done: plan/apply through the API is the routine (`docs/fork/invoice-import/routine.md`).
 - P7 acceptance met (owner's browser checks, reboot and nightly backups confirmed 2026-12-07).
 - part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
-- Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0 and CO1 done (layout C,
-  ADR 0018); CO2 (owner's acceptance with real e-mails) open.
+- Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0-CO2 done (layout C,
+  ADR 0018; accepted 2026-12-20). Runs on the Mac (CLI); the web app's image still has the code before CO1.
 - Open follow-ups: see the close-out files.

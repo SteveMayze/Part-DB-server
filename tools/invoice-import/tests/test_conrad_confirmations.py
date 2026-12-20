@@ -177,7 +177,7 @@ def test_invoices_return_the_order_number_they_show():
 # --------------------------------------------------------------------------- skip list
 
 
-def test_skip_list_applies_to_confirmations_only():
+def test_skip_list_applies_to_confirmations_and_invoices():
     mapping = load_mapping()
     lines = fx.confirmation_lines(items=item(1, "Stück", "1000109", "HP TINTE TEST SCHWARZ", "EUR 30.00", "EUR 30.00")
                                   + item(1, "Stück", "1000110", "KNOPFZELLENHALTER TEST", "EUR 1.00", "EUR 1.00"),
@@ -185,9 +185,9 @@ def test_skip_list_applies_to_confirmations_only():
     doc = apply_skip_list({**text_doc(lines), "supplier": ConradInvoiceParser.supplier}, mapping)
     assert [l["supplier_part_no"] for l in doc["lines"]] == ["1000110"]
     assert [(s["reason"], s["skip_word"]) for s in doc["skipped"]] == [("not a part", "Tinte")]
-    # "TASCHE" is on the confirmations' list, but a Conrad invoice line is not filtered by it
+    # the same list filters Conrad invoices (owner, CO2): "TASCHE" is on it
     invoice = apply_skip_list({**parse(discount_doc()), "supplier": ConradInvoiceParser.supplier}, mapping)
-    assert len(invoice["lines"]) == 3 and invoice["skipped"] == []
+    assert len(invoice["lines"]) == 2 and [s["skip_word"] for s in invoice["skipped"]] == ["Tasche"]
 
 
 # --------------------------------------------------------------------------- batch check

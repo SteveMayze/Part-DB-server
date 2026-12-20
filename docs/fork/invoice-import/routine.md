@@ -174,7 +174,7 @@ these e-mails for orders **up to and including 2020-07-20**. A one-off job: do i
    - `SKIPPED (exists: created in this run by BE-... line n)`: the same article in an older e-mail of this run; the
      older one created the part, this one adds nothing;
    - `SKIPPED (free)`: a free item (total 0.00);
-   - `SKIPPED (not a part: <word>)`: on the list `Conrad order confirmations` (ink, smoke detectors, tools, test
+   - `SKIPPED (not a part: <word>)`: on the `Conrad` skip list (ink, smoke detectors, tools, test
      leads, batteries, ...). To import such a line after all, copy that list into `local/invoice-import-map.yaml`
      without the word (README, "Skipped lines").
 4. **Refused** (nothing of the batch is planned; leave the named file out and plan again):

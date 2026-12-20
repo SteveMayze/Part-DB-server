@@ -93,14 +93,10 @@ def document_notes(doc: dict[str, Any], supplier: str) -> str:
 
 
 def apply_skip_list(doc: dict[str, Any], mapping: Mapping) -> dict[str, Any]:
-    """Moves lines that match the supplier's skip list (ADR 0015) from ``lines`` to ``skipped``; returns the doc.
-
-    A document may name its own list (``skip_list``): Conrad order confirmations use "Conrad order confirmations"
-    instead of the Conrad list (ADR 0018)."""
+    """Moves lines that match the supplier's skip list (ADR 0015) from ``lines`` to ``skipped``; returns the doc."""
     keep, skipped = [], list(doc.get("skipped") or [])
-    list_name = doc.get("skip_list") or doc["supplier"]
     for line in doc["lines"]:
-        word = mapping.skip_word(list_name, line.get("supplier_part_no") or "", line.get("description") or "")
+        word = mapping.skip_word(doc["supplier"], line.get("supplier_part_no") or "", line.get("description") or "")
         if word:
             skipped.append({**line, "reason": "not a part", "skip_word": word})
         else:

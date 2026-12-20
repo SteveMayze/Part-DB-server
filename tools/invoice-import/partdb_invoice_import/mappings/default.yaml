@@ -89,10 +89,9 @@ skip_keywords:
     - Einfacher Einstieg    # a book
     - Eintrittskarte
     - ABO_                  # magazine subscription (article number)
-  # Conrad order confirmations (owner, ADR 0018): built from the order-confirmation e-mails before July 2020. It is
-  # used for those e-mails only (their parser names this list); Conrad invoices are not filtered. Do not add
-  # "Knopfzelle" (it would hit the button-cell holders) or "Akku" alone.
-  Conrad order confirmations:
+  # Conrad (owner, ADR 0018): built from the order-confirmation e-mails before July 2020; it applies to Conrad
+  # invoices too (owner, CO2). Do not add "Knopfzelle" (it would hit the button-cell holders) or "Akku" alone.
+  Conrad:
     - Tinte                   # printer ink
     - Rauchwarnmelder
     - Rauchm.                 # smoke-detector mount

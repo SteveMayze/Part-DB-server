@@ -123,7 +123,7 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 3 + 3 + 4 + 4 + 2 + 3  # Conrad A, B, C, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
+    assert len(_read(out)) == 2 + 2 + 3 + 4 + 4 + 2 + 3  # Conrad A, B (bag skipped), C, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
 
 
 # --------------------------------------------------------------------------- safety
@@ -181,7 +181,7 @@ def test_standard_output_and_comma_delimiter(tmp_path, capsys):
     assert _run(["csv", pdf, "--out", "-", "--delimiter", ","]) == 0
     captured = capsys.readouterr()
     rows = list(csv.DictReader(io.StringIO(captured.out), delimiter=","))
-    assert len(rows) == 3 and rows[0]["spn"] == "1000201"
+    assert len(rows) == 2 and rows[0]["spn"] == "1000201"  # the bag ("TASCHE") is on the Conrad skip list (ADR 0018)
     assert "written to standard output" in captured.err
 
 
