@@ -12,7 +12,8 @@ tax class legend of the document.
 
 Layout C is not an invoice: the order-confirmation e-mail ("Ihre Bestelleingangsbestätigung") that Conrad sent
 until July 2020 instead of a PDF invoice, saved from Apple Mail as PDF (ADR 0018). It has no title and no tax block,
-so it is recognised before the title check and finished by ``_finish_confirmation``.
+so it is recognised before the title check and finished by ``_finish_confirmation``. It comes in two templates:
+2016-2020 (a ``Gesamtpreis`` line, read as text) and 2015 (``Endbetrag``, read from word positions; ADR 0018).
 """
 
 from __future__ import annotations
@@ -54,6 +55,11 @@ MONEY_C = {
     "comma": r"-?\d{1,3}(?:\.\d{3})*,\d{2,5}\s*€",
     "point": r"EUR\s*-?\d{1,3}(?:,\d{3})*\.\d{2,5}",
 }
+# The 2015 template: euro sign first, German comma ("€ 0,40"); read from word positions (ADR 0018, 2015 addendum).
+MONEY_EURO_FIRST = r"€\s*-?\d{1,3}(?:\.\d{3})*,\d{2,5}"
+AMOUNT_WORD_2015 = re.compile(r"-?\d{1,3}(?:\.\d{3})*,\d{2,5}")
+PIECES_RE = re.compile(r"^(?P<desc>.*?)\s*(?P<mpn>\S+)\s+(?P<n>\d+)\s+St\.$")  # "... <MPN> 1 St." (St. = Stück)
+MPN_RE = re.compile(r"(?=.*\d)[A-Za-z0-9][A-Za-z0-9./+-]{3,}")
 
 
 @dataclass
@@ -64,6 +70,7 @@ class _RawLine:
     tax_class: str
     printed_unit_price: Decimal
     total: Decimal
+    mf_part_no: str = ""  # only the 2015 order e-mail prints one (ADR 0018)
 
 
 @dataclass
@@ -86,6 +93,8 @@ class _RawDocument:
     legend: dict[str, Decimal] = field(default_factory=dict)
     endbetrag: Decimal | None = None
     order_numbers: list[str] = field(default_factory=list)
+    layout_name: str = ""  # layout C: "C" or "C-2015"
+    printed_vat: Decimal | None = None  # layout C-2015: "Mehrwertsteuer", included in the prices
 
 
 @dataclass
@@ -527,9 +536,8 @@ def _money_c(value: str, money_format: str) -> Decimal:
         raise ParserError("FORMAT_INVALID_NUMBER", f"Invalid numeric value: {value!r}") from exc
 
 
-def _read_layout_c(ctx: _Context) -> _RawDocument:
-    """From the table head to "Gesamtpreis"; the mail header above and the terms pages below are never read."""
-    text = ctx.text
+def _confirmation_header(text: str) -> tuple[str, date]:
+    """Bestellnummer and Bestelleingang of an order e-mail (both templates); refuses orders after the cut-off."""
     number = re.search(r"Bestellnummer:\s*(\d+)", text)
     if not number:
         raise ParserError("CONRAD_NO_DOCUMENT_NUMBER", "Conrad-Bestellnummer wurde in der Bestellübersicht nicht gefunden.")
@@ -543,10 +551,45 @@ def _read_layout_c(ctx: _Context) -> _RawDocument:
             f"Bestelleingangsbestätigung vom {order_date:%d.%m.%Y}: nur Bestellungen bis {CONFIRMATION_CUTOFF:%d.%m.%Y} "
             "werden aus der Bestätigung gelesen; für spätere gibt es eine Rechnung von Conrad, bitte diese importieren.",
         )
+    return number.group(1), order_date
+
+
+def _confirmation_template(pages: list[dict[str, Any]]) -> str | None:
+    """"2016" or "2015" by the first totals word after the table head ("Gesamtpreis" or "Endbetrag"), else None.
+
+    Only the page with the table head counts, from the head on (all samples have their totals there), so a word in the
+    mail header or in the terms pages does not decide."""
+    for page in pages:
+        lines = normalise_unicode_text(page.get("text") or "").splitlines()
+        head = next((i for i, line in enumerate(lines) if re.match(TABLE_HEAD_C, line)), None)
+        if head is None:
+            continue
+        for line in lines[head + 1:]:
+            if re.match(r"\s*Gesamtpreis\b", line):
+                return "2016"
+            if re.match(r"\s*Endbetrag\b", line):
+                return "2015"
+        return None
+    return "2016"  # no table head on any page: the 2016-2020 reader refuses it with CONRAD_NO_TABLE_HEADER, as before
+
+
+def _read_layout_c(ctx: _Context) -> _RawDocument:
+    """From the table head to "Gesamtpreis"; the mail header above and the terms pages below are never read.
+
+    The 2015 template has no "Gesamtpreis" but an "Endbetrag" and is read by ``_read_layout_c2015``."""
+    text = ctx.text
+    template = _confirmation_template(ctx.pages)
+    if template == "2015":
+        return _read_layout_c2015(ctx)
+    if template is None:
+        raise ParserError("CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN",
+                          "Conrad-Bestelleingangsbestätigung mit unbekannter Vorlage: weder 'Gesamtpreis' noch "
+                          "'Endbetrag' nach dem Tabellenkopf gefunden.")
+    order_no, order_date = _confirmation_header(text)
     money_format = _money_format_c(text)
     amount = MONEY_C[money_format]
-    raw = _RawDocument(invoice_no=CONFIRMATION_PREFIX + number.group(1), invoice_date=order_date,
-                       order_numbers=[number.group(1)])
+    raw = _RawDocument(invoice_no=CONFIRMATION_PREFIX + order_no, invoice_date=order_date,
+                       order_numbers=[order_no], layout_name="C")
 
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if re.match(TABLE_HEAD_C, line)), None)
@@ -587,6 +630,149 @@ def _read_layout_c(ctx: _Context) -> _RawDocument:
     return raw
 
 
+def _head_columns_2015(words: list[dict[str, Any]]) -> dict[str, float] | None:
+    """x positions of the table head "Menge Artikel Bezeichnung Einzelpreis Summe" on a page, or None."""
+    for menge in (w for w in words if _word_text(w) == "Menge"):
+        row = {_word_text(w): w for w in words if abs(float(w["top"]) - float(menge["top"])) <= 2}
+        if all(label in row for label in ("Artikel", "Bezeichnung", "Einzelpreis", "Summe")):
+            return {
+                "bottom": max(float(w["bottom"]) for w in row.values()),
+                "artikel": float(row["Artikel"]["x0"]) - 2,
+                "desc": float(row["Bezeichnung"]["x0"]) - 2,
+                "einzel": float(row["Einzelpreis"]["x0"]) - 15,
+                "split": (float(row["Einzelpreis"]["x1"]) + float(row["Summe"]["x0"])) / 2,
+            }
+    return None
+
+
+def _join_touching(row: list[dict[str, Any]]) -> str:
+    """The words of one row; words that touch (gap under 1 pt, e.g. "k" and "Ω" of "kΩ") are joined without a space."""
+    text = ""
+    for index, word in enumerate(row):
+        if index and float(word["x0"]) - float(row[index - 1]["x1"]) >= 1.0:
+            text += " "
+        text += _word_text(word)
+    return text
+
+
+def _read_layout_c2015(ctx: _Context) -> _RawDocument:
+    """The 2015 template, from word positions (ADR 0018, 2015 addendum).
+
+    Columns come from the table head. Each item is a block of rows that ends with its "Lieferung ..." row; a block
+    holds exactly one article number (Artikel column), the quantity and unit (Menge column), description rows
+    (Bezeichnung column) and one "€ amount" each in the Einzelpreis and Summe columns, wherever their rows are. The
+    totals below the last block pair each label with the nearest amount: Versandkostenpauschale (charge),
+    Mehrwertsteuer (included, only checked), Endbetrag (total)."""
+    order_no, order_date = _confirmation_header(ctx.text)
+    if not re.search(rf"Gesamtsumme dieser Bestellung:\s*{MONEY_EURO_FIRST}", ctx.text):
+        raise ParserError("CONRAD_MONEY_FORMAT_UNKNOWN",
+                          "Das Zahlenformat der Bestelleingangsbestätigung (Vorlage 2015) ist nicht erkennbar "
+                          "(erwartet: 'Gesamtsumme dieser Bestellung: € 1,23').")
+    if not any(page.get("words") for page in ctx.pages):
+        raise ParserError("CONRAD_NO_WORD_POSITIONS",
+                          "Die Conrad-Bestelleingangsbestätigung (Vorlage 2015) benötigt die Wortpositionen aus der PDF-Datei.")
+    found = next(((page["words"], cols) for page in ctx.pages
+                  if (cols := _head_columns_2015(page.get("words") or [])) is not None), None)
+    if found is None:
+        raise ParserError("CONRAD_NO_TABLE_HEADER", "Conrad-Tabellenkopf (Menge Artikel Bezeichnung) wurde nicht gefunden.")
+    words, cols = found
+    raw = _RawDocument(invoice_no=CONFIRMATION_PREFIX + order_no, invoice_date=order_date,
+                       order_numbers=[order_no], layout_name="C-2015")
+
+    labels = [w for w in words if float(w["top"]) > cols["bottom"]
+              and _word_text(w) in ("Versandkostenpauschale", "Mehrwertsteuer", "Endbetrag")]
+    end_label = next((w for w in labels if _word_text(w) == "Endbetrag"), None)
+    if end_label is None:
+        raise ParserError("CONRAD_NO_TOTAL", "Der Endbetrag wurde auf der Seite der Bestellübersicht nicht gefunden.")
+    body_end = min(float(w["top"]) for w in labels) - 3
+    body = [w for w in words if cols["bottom"] - 0.5 < float(w["top"]) < body_end]
+
+    def column(word: dict[str, Any]) -> str:
+        x0, x1 = float(word["x0"]), float(word["x1"])
+        if x0 < cols["artikel"]:
+            return "menge"
+        if x0 < cols["desc"]:
+            return "artikel"
+        if x1 > cols["split"]:
+            return "summe"
+        if x0 >= cols["einzel"]:
+            return "einzel"
+        return "desc"
+
+    blocks: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    for row in _cluster_rows(body):
+        first_desc = next((w for w in row if column(w) == "desc"), None)
+        if first_desc is not None and _word_text(first_desc).startswith("Lieferung"):
+            blocks.append(current)
+            current = []
+        else:
+            current.extend(row)
+    if current:
+        raise ParserError("CONRAD_LINE_UNREADABLE", "Zeile der Bestellübersicht (Vorlage 2015) ohne 'Lieferung'-Zeile.")
+
+    for block in blocks:
+        cells: dict[str, list[dict[str, Any]]] = {"menge": [], "artikel": [], "desc": [], "einzel": [], "summe": []}
+        for word in block:
+            cells[column(word)].append(word)
+        articles = [_word_text(w) for w in cells["artikel"] if ARTICLE_NO.fullmatch(_word_text(w))]
+        menge = [_word_text(w) for w in sorted(cells["menge"], key=lambda w: (float(w["top"]), float(w["x0"])))]
+        quantity = [m for m in menge if m.isdigit()]
+        unit = " ".join(m for m in menge if not m.isdigit())
+        prices = {name: [_word_text(w) for w in cells[name] if AMOUNT_WORD_2015.fullmatch(_word_text(w))]
+                  for name in ("einzel", "summe")}
+        euros = {name: sum(1 for w in cells[name] if _word_text(w) == "€") for name in ("einzel", "summe")}
+        if (len(articles) != 1 or len(cells["artikel"]) != 1 or len(quantity) != 1 or unit not in ("Stück", "Pack", "Set(s)")
+                or any(len(prices[n]) != 1 or euros[n] != 1 for n in prices)):
+            raise ParserError(
+                "CONRAD_LINE_UNREADABLE",
+                f"Zeile der Bestellübersicht (Vorlage 2015) nicht lesbar: Artikel {articles}, Menge {menge}, "
+                f"Preise {prices['einzel']} / {prices['summe']}.",
+            )
+        rows = _cluster_rows(cells["desc"])
+        description = " ".join(_join_touching(row) for row in rows).strip()
+        mpn = ""
+        pieces = PIECES_RE.match(description)
+        if pieces:
+            if MPN_RE.fullmatch(pieces.group("mpn")):
+                mpn = pieces.group("mpn")  # the manufacturer part number before "N St." (ADR 0018, Q3)
+            if pieces.group("n") == "1":  # "1 St." = one item: not part of the description (Q2)
+                description = f"{pieces.group('desc')} {pieces.group('mpn')}".strip()
+        if unit == "Pack" and "pack" not in description.casefold():
+            description += " (Pack)"  # like a set (Q1)
+        if unit == "Set(s)" and "set" not in description.casefold():
+            description += " (Set)"  # D5
+        raw.lines.append(_RawLine(supplier_part_no=articles[0], description=description, quantity=int(quantity[0]),
+                                  tax_class="", printed_unit_price=_money_c(prices["einzel"][0], "comma"),
+                                  total=_money_c(prices["summe"][0], "comma"), mf_part_no=mpn))
+
+    # totals: each label row with the nearest amount (the € and the amount of "Endbetrag" sit on rows of their own)
+    total_area = [w for w in words if body_end <= float(w["top"]) <= float(end_label["top"]) + 12]
+    amounts = [w for w in total_area if AMOUNT_WORD_2015.fullmatch(_word_text(w))]
+    used: set[int] = set()
+    for row in _cluster_rows([w for w in total_area if w not in amounts and _word_text(w) != "€"]):
+        label = " ".join(_word_text(w) for w in row)
+        top = float(row[0]["top"])
+        nearest = min((a for a in amounts if id(a) not in used), key=lambda a: abs(float(a["top"]) - top), default=None)
+        if nearest is None or abs(float(nearest["top"]) - top) > 12:
+            raise ParserError("CONRAD_LINE_UNREADABLE", f"Summenzeile ohne Betrag (Vorlage 2015): {label[:40]!r}.")
+        used.add(id(nearest))
+        value = _money_c(_word_text(nearest), "comma")
+        if label.startswith("Endbetrag"):
+            raw.endbetrag = value
+        elif label.startswith("Mehrwertsteuer"):
+            raw.printed_vat = value  # already in the prices: not a charge
+        elif value < 0:
+            raw.discounts.append((label, value))
+        elif CHARGE_LABEL_RE.match(label):
+            raw.charges.append((label, value))
+        else:
+            raise ParserError("CONRAD_LINE_UNREADABLE", f"Unbekannte Summenzeile (Vorlage 2015): {label[:40]!r}.")
+    if len(used) != len(amounts):
+        raise ParserError("CONRAD_LINE_UNREADABLE", "Betrag ohne Bezeichnung in den Summen (Vorlage 2015).")
+    return raw
+
+
 def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dict[str, Any]:
     """Result of layout C: checks a and d (no tax block), 19 % assumed, free lines skipped (ADR 0018)."""
     label = f"{filename} ({raw.invoice_no})" if filename else raw.invoice_no
@@ -608,7 +794,7 @@ def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dic
             "supplier": supplier,
             "position": str(position),
             "supplier_part_no": raw_line.supplier_part_no,
-            "mf_part_no": "",
+            "mf_part_no": raw_line.mf_part_no,
             "description": raw_line.description,
             "quantity": raw_line.quantity,
             "unit_price": (gross_unit / factor).quantize(_FOUR, rounding=ROUND_HALF_UP),
@@ -624,6 +810,13 @@ def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dic
         else:
             lines.append(line)
 
+    if raw.printed_vat is not None:  # the 2015 template prints the VAT it contains: a check of the assumed 19 %
+        expected = (raw.endbetrag * CONFIRMATION_VAT / (Decimal(100) + CONFIRMATION_VAT)).quantize(_CENT, rounding=ROUND_HALF_UP)
+        if abs(expected - raw.printed_vat) > _CENT:
+            warning_codes.append("CONRAD_CHECK_F")
+            warnings.append(f"{label}: Prüfung f fehlgeschlagen (gedruckte Mehrwertsteuer {raw.printed_vat:.2f}, "
+                            f"19 % aus dem Endbetrag = {expected:.2f}).")
+
     notes = [f"MwSt.-Satz {CONFIRMATION_VAT} % angenommen (die Bestelleingangsbestätigung nennt keinen Satz); "
              "Nettopreis = Bruttopreis / 1,19."]
     for text, value in raw.discounts:
@@ -634,7 +827,7 @@ def _finish_confirmation(raw: _RawDocument, filename: str, supplier: str) -> dic
         "supplier": supplier,
         "document_type": "order_confirmation",
         "document_title": "Bestelleingangsbestätigung",
-        "layout": "C",
+        "layout": raw.layout_name or "C",
         "invoice_no": raw.invoice_no,
         "invoice_date": raw.invoice_date,
         "price_basis": "gross",

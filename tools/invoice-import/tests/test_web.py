@@ -273,6 +273,19 @@ def test_confirmation_with_its_invoice_gives_the_refusal_page(setup):
     assert response.status_code == 422 and "CONRAD_CONFIRMATION_HAS_INVOICE" in text
 
 
+def test_unknown_conrad_template_gets_its_own_hint(setup):
+    """ADR 0018, Q5: no "credit note or scanned PDF" hint for an order e-mail in an unknown template."""
+    import conrad_fixtures as fx
+    app, _, _, _, _ = setup
+    client = app.test_client()
+    _login(client)
+    lines = fx.confirmation_lines(totals=["Versandkosten EUR 0.00", "Summe EUR 16.04"])
+    _upload(client, data=fx.make_layout_c_pdf(lines=lines), name="c.pdf")
+    text = client.get("/plan").get_data(as_text=True)
+    assert "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN" in text and "template the tool does not know" in text
+    assert "credit note" not in text
+
+
 def test_uploads_expire_and_go_on_logout(setup):
     app, _, clock, settings, _ = setup
     client = app.test_client()

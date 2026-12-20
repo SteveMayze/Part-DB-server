@@ -279,3 +279,117 @@ def make_invoice_with_order_pdf(order_no="1000000001", invoice_no="9700000101", 
             item(article, "TESTKLEMME 2POL RM 5,08", "19", quantity, unit, total),
             netto("4,20", "19,0", "19", "0,80"), legend("19", "19")]
     return make_layout_b_pdf(invoice_no, date, [rows], endbetrag=total)
+
+
+# --------------------------------------------------------------------------- layout C, 2015 template (word positions)
+
+C2015_PAGE = (842.0, 1191.0)
+C2015_X = {"menge": 75.0, "artikel": 113.0, "desc": 159.0, "einzel_euro": 425.0, "einzel_right": 453.0,
+           "summe_euro": 506.0, "summe_euro_split": 527.0, "summe_right": 534.0, "label": 387.0}
+C2015_PITCH = 5.5  # rows of one item
+C2015_SIZE = 5.0
+
+
+def c2015_item(rows, price, total, price_row, total_rows=None):
+    """One item of the 2015 template. ``rows``: (menge, artikel, desc) per text row, "" for empty cells.
+
+    ``price_row``: the row of the unit price (and of the line total, unless ``total_rows`` = (row of "€", row of the
+    amount) splits it, as seen in the real template)."""
+    return {"rows": rows, "price": price, "total": total, "price_row": price_row, "total_rows": total_rows}
+
+
+def c2015_standard_items():
+    """Made-up items with the shapes of the real 2015 e-mail: quantity above and unit below the article number, a split
+    line total, "<MPN> 1 St.", a "N St." with N > 1, a Pack on one row, an item without MPN."""
+    return [
+        c2015_item([("", "", "Keramik-Kondensator 22 µF 16 V (Test)"), ("50", "", ""),
+                    ("", "1000301", "3.2 x 2.5 mm Testhersteller TEST-SERIE"), ("Stück", "", ""),
+                    ("", "", "TST100022 1 St.")], "0,40", "20,00", price_row=2, total_rows=(1, 3)),
+        c2015_item([("10", "", "Induktivität SMD 2.2 µH Testhersteller"), ("", "1000302", ""),
+                    ("Stück", "", "TSTL-2R2M 10 St.")], "0,45", "4,50", price_row=1),
+        c2015_item([("", "", "Flexible Steckbrücken Test-Set"), ("1 Pack", "1000303", ""),
+                    ("", "", "Länge 100 mm")], "7,09", "7,09", price_row=1),
+        c2015_item([("1", "", ""), ("", "1000304", "Verbindungskabel TEST-CB 25 cm"), ("Stück", "", "")],
+                   "7,99", "7,99", price_row=1),
+    ]
+
+
+def make_layout_c2015_pdf(items=None, shipping="5,95", vat="7,27", endbetrag="45,53", order_no="1000000003",
+                          received="17.09.2015 20:13:39", extra_rows=(), header_total=None) -> bytes:
+    """A made-up 2015 order-confirmation e-mail, drawn word by word at the positions of the real template.
+
+    ``extra_rows``: (label, amount) rows added to the totals (e.g. a voucher). Invented person and addresses."""
+    from reportlab.pdfgen import canvas
+
+    items = c2015_standard_items() if items is None else items
+    width, height = C2015_PAGE
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(width, height))
+
+    def text(x, top, value, right=False):
+        pdf.setFont("Helvetica", C2015_SIZE)
+        y = height - top - C2015_SIZE * 0.8
+        (pdf.drawRightString if right else pdf.drawString)(x, y, value)
+
+    header = [
+        "Von: Conrad Electronic <bestellung@example.com>",
+        "Betreff: Conrad Electronic Ihre Bestelleingangsbestätigung",
+        "An: Erika Musterfrau <erika@example.org>",
+        "Vielen Dank für Ihre Bestellung, Frau Musterfrau",
+        f"Gesamtsumme dieser Bestellung: € {endbetrag if header_total is None else header_total}",
+        "Bestellinformation",
+        "Erika Musterfrau, Musterweg 1, 12345 Musterstadt",
+        "Bestellübersicht:",
+        f"Bestellnummer: {order_no}",
+        f"Bestelleingang: {received}",
+        "Versand: Normalversand",
+    ]
+    top = 60.0
+    for line in header:
+        text(75.0, top, line)
+        top += 12.0
+    head = 440.0
+    for label, x in (("Menge", 75.0), ("Artikel", 113.0), ("Bezeichnung", 159.0), ("Einzelpreis", 416.0), ("Summe", 501.0)):
+        text(x, head, label)
+    top = head + 20.0
+    for entry in items:
+        for index, (menge, artikel, desc) in enumerate(entry["rows"]):
+            row_top = top + index * C2015_PITCH
+            if menge:
+                text(C2015_X["menge"], row_top, menge)
+            if artikel:
+                text(C2015_X["artikel"], row_top, artikel)
+            if desc:
+                text(C2015_X["desc"], row_top, desc)
+        price_top = top + entry["price_row"] * C2015_PITCH
+        text(C2015_X["einzel_euro"], price_top, "€")
+        text(C2015_X["einzel_right"], price_top, entry["price"], right=True)
+        if entry["total_rows"]:
+            euro_row, amount_row = entry["total_rows"]
+            text(C2015_X["summe_euro_split"], top + euro_row * C2015_PITCH, "€")
+            text(C2015_X["summe_right"], top + amount_row * C2015_PITCH, entry["total"], right=True)
+        else:
+            text(C2015_X["summe_euro"], price_top, "€")
+            text(C2015_X["summe_right"], price_top, entry["total"], right=True)
+        top += (len(entry["rows"]) - 1) * C2015_PITCH + 20.0
+        text(C2015_X["desc"], top, "Lieferung in 1 bis 3 Tagen")
+        top += 21.0
+    top += 20.0
+    for label, amount in [("Versandkostenpauschale", shipping), *extra_rows, ("Mehrwertsteuer", vat)]:
+        if amount is None:
+            continue
+        text(C2015_X["label"], top, label)
+        text(C2015_X["summe_euro"], top, "€")
+        text(C2015_X["summe_right"], top, amount, right=True)
+        top += 20.0
+    top += 20.0
+    text(C2015_X["summe_euro_split"], top - 5.0, "€")  # the real template prints "€", label and amount on three rows
+    text(C2015_X["label"], top, "Endbetrag")
+    text(C2015_X["summe_right"], top + 6.0, endbetrag, right=True)
+    text(C2015_X["label"], top + 30.0, "Gewählte Zahlungsart:")
+    pdf.showPage()
+    for line in TERMS_PAGE:  # a second page with terms, as in the real e-mail
+        text(75.0, 60.0 + 12.0 * TERMS_PAGE.index(line), line)
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()

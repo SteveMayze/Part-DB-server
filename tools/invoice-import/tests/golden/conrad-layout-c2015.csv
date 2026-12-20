@@ -1,0 +1,25 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+TST100022;Keramik-Kondensator 22 µF 16 V (Test) 3.2 x 2.5 mm Testhersteller TEST-SERIE TST100022;Passive->Capacitors;;;TST100022;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;50;Conrad;1000301;0.3361;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-09-17)
+- File: conrad-layout-c2015.pdf
+- Parser warnings: none"
+TSTL-2R2M;Induktivität SMD 2.2 µH Testhersteller TSTL-2R2M 10 St.;Passive->Inductors;;;TSTL-2R2M;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;10;Conrad;1000302;0.3782;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-09-17)
+- File: conrad-layout-c2015.pdf
+- Parser warnings: none"
+Flexible Steckbrücken Test-Set Länge 100 mm (Pack);Flexible Steckbrücken Test-Set Länge 100 mm (Pack);Unsorted;;;;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;1;Conrad;1000303;5.9580;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-09-17)
+- File: conrad-layout-c2015.pdf
+- Parser warnings: none"
+Verbindungskabel TEST-CB 25 cm;Verbindungskabel TEST-CB 25 cm;Unsorted;;;;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;1;Conrad;1000304;6.7143;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-09-17)
+- File: conrad-layout-c2015.pdf
+- Parser warnings: none"

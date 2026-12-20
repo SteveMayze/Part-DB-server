@@ -62,6 +62,9 @@ def test_parser_error_is_a_value_error_and_refuses_unknown_codes():
         (lambda: ConradInvoiceParser().parse_invoice_text(
             "\n".join(l.replace("Gesamtpreis EUR", "Gesamtpreis CHF") for l in fx.confirmation_lines())),
          "CONRAD_MONEY_FORMAT_UNKNOWN"),
+        (lambda: ConradInvoiceParser().parse_invoice_text(
+            "\n".join(fx.confirmation_lines(totals=["Versandkosten EUR 0.00", "Summe EUR 16.04"]))),
+         "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN"),
         (lambda: check_batch([
             {"supplier": ConradInvoiceParser.supplier, "document_type": "invoice", "order_numbers": ["1000000001"]},
             {"supplier": ConradInvoiceParser.supplier, "document_type": "order_confirmation", "order_numbers": ["1000000001"]}]),

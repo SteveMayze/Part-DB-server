@@ -56,6 +56,14 @@ ink, smoke detectors, tools, test leads, batteries, ...) are not imported. Refus
 with the Conrad invoice of the same order (`CONRAD_CONFIRMATION_HAS_INVOICE`: the invoice wins, leave the e-mail out).
 For the e-mails use `plan`/`apply` only, not `csv` (the CSV cannot skip existing parts, see below).
 
+The oldest e-mails (2015) use another template (layout `C-2015`, ADR 0018 2015 addendum): amounts as `€ 0,40`, totals
+`Versandkostenpauschale`, `Mehrwertsteuer`, `Endbetrag`, and rows spread over several text lines. It is read from word
+positions: one block per item up to its `Lieferung ...` row. `Mehrwertsteuer` is already in the prices; it only checks
+the assumed 19 % (warning `CONRAD_CHECK_F`). The unit `Pack` is handled like `Set(s)` (` (Pack)` added). A trailing
+`1 St.` (one item) is dropped from the description, and the word before `N St.` is written as manufacturer part
+number (so the part is named after it). An order e-mail whose totals block is neither `Gesamtpreis` nor `Endbetrag`
+is refused with `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`.
+
 ## Set up and test
 
 Everything runs from the repository root.
