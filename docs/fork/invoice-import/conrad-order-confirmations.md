@@ -344,3 +344,18 @@ made-up ones in CO6 or in a small separate PR. The tests must still pass, and th
 values stay in the history unless the owner rewrites it. They identify an order only together with Conrad's records,
 not by themselves. Rewriting the history of a published branch is the owner's decision (rule 1.6). This document
 does not repeat any of the values.
+
+### Owner's answers (2026-12-22, after CO5)
+
+- **Q1 `Meter`:** approved as recommended.
+- **Q2 MPN without `N St.`:** approved, including the exclusion of values with a unit (7 of the 10 lines).
+- **Q3 `Inhalt: 1 St.`:** approved: the whole phrase is removed.
+- **Q4 categories:** approved: `Linear-IC` and `Spannungsregler` go to `Semiconductors->ICs`. **Changed by the owner:**
+  `Pfostenverbinder` goes to `Connectors->Pin headers` (the existing category of that name), not to
+  `Connectors->Other`.
+- **Q6 footprints:** approved: a separate small change after CO6, together with the package names that are not
+  recognised.
+- **Q8 table on page 2:** approved: still refused, with a message that the table continues on the next page.
+- **Part E:** confirmed: no reader for the seven e-mails of 2008 to 2011; the owner adds the wanted parts by hand.
+
+These answers go into ADR 0018 and the CLAUDE.md decisions log in CO6, step 1.
