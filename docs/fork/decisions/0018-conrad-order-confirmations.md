@@ -188,3 +188,18 @@ read had silent weaknesses.
 11. **Regression (CO6):** against the CO5 baseline, the parser results, rows and skips of the 97 other Conrad files
     (53 invoices, 37 confirmations and the 7 refusals) are identical. In the six files that were read before CO6,
     4 rows changed, all from the decisions above. Existing golden files are unchanged. New: `conrad-layout-c2012.csv`.
+
+## Addendum 2026-12-22 (CO6 accepted, the e-mails of 2012 to 2015)
+
+- **Accepted** by the owner (PR #31 merged). Evidence, as reported by the owner, after a backup:
+  - On the Mac (CLI), the July 2015 e-mail was applied first (voucher, `Meter`, pin headers, ICs, crimping tool
+    skipped), and so was the May 2014 e-mail (only the licence, skipped, so no part was created).
+  - The owner then built and deployed the `part-import` web app from the merged code (ADR 0017) and applied the
+    remaining order confirmations through it on the server, successfully.
+- The web app on the server now has CO1 to CO6. This closes the follow-up noted since CO1.
+- The plan `docs/prompts/CONRAD-CONFIRMATIONS-2012-2015.md` is complete.
+- Still open, outside this plan:
+  - Q6: footprints with a pin suffix (`SOT-23-5`) and packages that are not recognised, a separate small change to
+    `describe.py`.
+  - The privacy finding of CO5 (real values in a test fixture and two prompt files): the owner decides whether they
+    are replaced and whether history is rewritten.

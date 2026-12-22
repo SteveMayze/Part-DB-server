@@ -223,6 +223,8 @@ Rules:
   `Meter` like `Pack`, `Inhalt: 1 St.` removed, MPN beside a known manufacturer, `Linear-IC`/`Spannungsregler` ->
   ICs and `Pfostenverbinder` -> Pin headers, `Software`/`Presszange` skipped, a table running on to page 2 refused;
   footprints left for a later change; no reader for the 2008-2011 e-mails. See ADR 0018, CO6 addendum.
+- 2026-12-22: CO6 accepted (owner's real applies after a backup: July 2015 and May 2014 e-mails with the CLI, the
+  remaining confirmations through the web app, which now runs CO1-CO6). See ADR 0018, CO6 acceptance addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 
@@ -234,5 +236,8 @@ Rules:
 - part-import web app PI0-PI10 done: runs at `https://<server-host>/part-import/` (guide `docs/fork/part-import.md`).
 - Conrad order-confirmation e-mails (`docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`): CO0-CO2 done (layout C,
   ADR 0018; accepted 2026-12-20), including the 2015 template (`docs/prompts/CONRAD-CONFIRMATION-2015.md`, CO3-CO4,
-  accepted 2026-12-20). Runs on the Mac (CLI); the web app's image still has the code before CO1.
-- Open follow-ups: see the close-out files.
+  accepted 2026-12-20), and the e-mails of 2012-2015 (`docs/prompts/CONRAD-CONFIRMATIONS-2012-2015.md`, CO5-CO6,
+  accepted 2026-12-22). Runs on the Mac (CLI) and in the web app (image with CO1-CO6, deployed by the owner
+  2026-12-22). The 2008-2011 e-mails are not read (parts added by hand).
+- Open follow-ups: see the close-out files; also footprints with a pin suffix (`SOT-23-5`) and packages that are not
+  recognised (`describe.py`, CO5 Q6), and the owner's decision on the CO5 privacy finding (ADR 0018, CO6 addenda).
