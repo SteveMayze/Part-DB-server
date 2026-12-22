@@ -1,0 +1,19 @@
+name;description;category;footprint;manufacturer;mpn;tags;needs_review;storage_location;amount;supplier;spn;price;notes
+99990001;Stiftleiste RM 2,54 Pole: 2 x 3 99990001 BKL Electronic;Connectors->Pin headers;;;99990001;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;10;Conrad;1000401;0.1681;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-07-10)
+- File: conrad-layout-c2012.pdf
+- Parser warnings: none"
+TST7221+;Linear-IC STMicroelectronics TST7221+ Gehäuseart SO-24 Ausführung 8-Digit LED-Display-Driver;Semiconductors->ICs;SOIC-24;;TST7221+;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;5;Conrad;1000402;3.3613;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-07-10)
+- File: conrad-layout-c2012.pdf
+- Parser warnings: none"
+Flachbandkabel Rastermaß: 1.27 mm 10 x 0.08 mm² Testherstel…;Flachbandkabel Rastermaß: 1.27 mm 10 x 0.08 mm² Testhersteller TFK-10 (Meter);Unsorted;;;;import:conrad,doc:BE-1000000003;1;Lager->Kiste 1;2;Conrad;1000403;1.2605;"Imported from a supplier document (partdb-invoice-import).
+
+- Supplier: Conrad
+- Document: BE-1000000003 (order confirmation, 2015-07-10)
+- File: conrad-layout-c2012.pdf
+- Parser warnings: none"

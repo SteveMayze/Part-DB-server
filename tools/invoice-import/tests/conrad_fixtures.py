@@ -314,22 +314,53 @@ def c2015_standard_items():
     ]
 
 
-def make_layout_c2015_pdf(items=None, shipping="5,95", vat="7,27", endbetrag="45,53", order_no="1000000003",
-                          received="17.09.2015 20:13:39", extra_rows=(), header_total=None) -> bytes:
-    """A made-up 2015 order-confirmation e-mail, drawn word by word at the positions of the real template.
+# The narrow table of the 2012 e-mail: Einzelpreis, Summe and the totals labels about 48 pt further left (CO6).
+C2015_NARROW = {"einzel_euro": 377.0, "einzel_right": 405.0, "summe_euro": 458.0, "summe_euro_split": 479.0,
+                "summe_right": 486.0, "label": 339.0, "head_einzel": 368.0, "head_summe": 453.0}
+C2015_HEAD = {"head_einzel": 416.0, "head_summe": 501.0}
 
-    ``extra_rows``: (label, amount) rows added to the totals (e.g. a voucher). Invented person and addresses."""
+
+def c2012_items():
+    """Made-up items with the shapes CO6 added: quantity and unit on one row, "Inhalt: 1 St." wrapped over two rows, the
+    MPN beside a manufacturer name, a hyphen at a row end, the unit Meter, a licence and a tool (skip list)."""
+    return [
+        c2015_item([("10", "", "Stiftleiste RM 2,54 Pole: 2 x 3 99990001"), ("", "1000401", "BKL Electronic Inhalt: 1"),
+                    ("Stück", "", "St.")], "0,20", "2,00", price_row=1),
+        c2015_item([("", "", "Linear-IC STMicroelectronics TST7221+ Gehäuseart SO-24"), ("5", "", ""),
+                    ("", "1000402", "Ausführung 8-Digit LED-Display-"), ("Stück", "", ""), ("", "", "Driver")],
+                   "4,00", "20,00", price_row=2, total_rows=(1, 3)),
+        c2015_item([("2", "", "Flachbandkabel Rastermaß: 1.27 mm 10 x 0.08 mm²"), ("", "1000403", ""),
+                    ("Meter", "", "Testhersteller TFK-10")], "1,50", "3,00", price_row=1),
+        c2015_item([("1 Stück", "1000404", "Software Testprogramm 1 Lizenz")], "9,90", "9,90", price_row=0),
+        c2015_item([("1", "", "Presszange für Testklemmen"), ("", "1000405", ""), ("Stück", "", "")],
+                   "12,00", "12,00", price_row=1),
+    ]
+
+
+def make_layout_c2015_pdf(items=None, shipping="5,95", vat="7,27", endbetrag="45,53", order_no="1000000003",
+                          received="17.09.2015 20:13:39", extra_rows=(), header_total=None, delivery="Lieferung in 1 bis 3 Tagen",
+                          narrow=False, rows_before_shipping=(), continue_after=None) -> bytes:
+    """A made-up order-confirmation e-mail of the 2012-2015 template, drawn word by word at the positions of the real one.
+
+    ``extra_rows``: (label, amount) rows added to the totals after the shipping row (e.g. a voucher);
+    ``rows_before_shipping``: the same above it. A label with "|" is wrapped over two rows 11 pt apart, and an amount
+    "-x,xx" is then drawn as the real voucher: "-" and "€" on the first row, the number on the second.
+    ``delivery``: the delivery row of every item, or a list with one per item. ``narrow``: the 2012 column positions.
+    ``continue_after``: draw the items from this index on, and the totals, on a second page without a table head.
+    Invented person and addresses."""
     from reportlab.pdfgen import canvas
 
     items = c2015_standard_items() if items is None else items
+    deliveries = [delivery] * len(items) if isinstance(delivery, str) else list(delivery)
+    x = {**C2015_X, **C2015_HEAD, **(C2015_NARROW if narrow else {})}
     width, height = C2015_PAGE
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=(width, height))
 
-    def text(x, top, value, right=False):
+    def text(xpos, top, value, right=False):
         pdf.setFont("Helvetica", C2015_SIZE)
         y = height - top - C2015_SIZE * 0.8
-        (pdf.drawRightString if right else pdf.drawString)(x, y, value)
+        (pdf.drawRightString if right else pdf.drawString)(xpos, y, value)
 
     header = [
         "Von: Conrad Electronic <bestellung@example.com>",
@@ -349,44 +380,65 @@ def make_layout_c2015_pdf(items=None, shipping="5,95", vat="7,27", endbetrag="45
         text(75.0, top, line)
         top += 12.0
     head = 440.0
-    for label, x in (("Menge", 75.0), ("Artikel", 113.0), ("Bezeichnung", 159.0), ("Einzelpreis", 416.0), ("Summe", 501.0)):
-        text(x, head, label)
+    for label, xpos in (("Menge", 75.0), ("Artikel", 113.0), ("Bezeichnung", 159.0), ("Einzelpreis", x["head_einzel"]),
+                        ("Summe", x["head_summe"])):
+        text(xpos, head, label)
     top = head + 20.0
-    for entry in items:
+    for number, entry in enumerate(items):
+        if continue_after is not None and number == continue_after:
+            pdf.showPage()
+            top = 60.0
         for index, (menge, artikel, desc) in enumerate(entry["rows"]):
             row_top = top + index * C2015_PITCH
             if menge:
-                text(C2015_X["menge"], row_top, menge)
+                text(x["menge"], row_top, menge)
             if artikel:
-                text(C2015_X["artikel"], row_top, artikel)
+                text(x["artikel"], row_top, artikel)
             if desc:
-                text(C2015_X["desc"], row_top, desc)
+                text(x["desc"], row_top, desc)
         price_top = top + entry["price_row"] * C2015_PITCH
-        text(C2015_X["einzel_euro"], price_top, "€")
-        text(C2015_X["einzel_right"], price_top, entry["price"], right=True)
+        text(x["einzel_euro"], price_top, "€")
+        text(x["einzel_right"], price_top, entry["price"], right=True)
         if entry["total_rows"]:
             euro_row, amount_row = entry["total_rows"]
-            text(C2015_X["summe_euro_split"], top + euro_row * C2015_PITCH, "€")
-            text(C2015_X["summe_right"], top + amount_row * C2015_PITCH, entry["total"], right=True)
+            text(x["summe_euro_split"], top + euro_row * C2015_PITCH, "€")
+            text(x["summe_right"], top + amount_row * C2015_PITCH, entry["total"], right=True)
         else:
-            text(C2015_X["summe_euro"], price_top, "€")
-            text(C2015_X["summe_right"], price_top, entry["total"], right=True)
+            text(x["summe_euro"], price_top, "€")
+            text(x["summe_right"], price_top, entry["total"], right=True)
         top += (len(entry["rows"]) - 1) * C2015_PITCH + 20.0
-        text(C2015_X["desc"], top, "Lieferung in 1 bis 3 Tagen")
+        if deliveries[number]:
+            text(x["desc"], top, deliveries[number])
         top += 21.0
+    if continue_after is not None and continue_after >= len(items):
+        pdf.showPage()
+        top = 60.0
     top += 20.0
-    for label, amount in [("Versandkostenpauschale", shipping), *extra_rows, ("Mehrwertsteuer", vat)]:
+    for label, amount in [*rows_before_shipping, ("Versandkostenpauschale", shipping), *extra_rows, ("Mehrwertsteuer", vat)]:
         if amount is None:
             continue
-        text(C2015_X["label"], top, label)
-        text(C2015_X["summe_euro"], top, "€")
-        text(C2015_X["summe_right"], top, amount, right=True)
+        if "|" in label:  # a wrapped label, as the real voucher
+            first, second = label.split("|")
+            text(x["label"], top, first)
+            text(x["label"], top + 11.0, second)
+            if amount.startswith("-"):
+                text(x["summe_euro_split"] - 6.0, top, "-")
+                text(x["summe_euro_split"], top, "€")
+                text(x["summe_right"], top + 11.0, amount[1:], right=True)
+            else:
+                text(x["summe_euro"], top + 11.0, "€")
+                text(x["summe_right"], top + 11.0, amount, right=True)
+            top += 31.0
+            continue
+        text(x["label"], top, label)
+        text(x["summe_euro"], top, "€")
+        text(x["summe_right"], top, amount, right=True)
         top += 20.0
     top += 20.0
-    text(C2015_X["summe_euro_split"], top - 5.0, "€")  # the real template prints "€", label and amount on three rows
-    text(C2015_X["label"], top, "Endbetrag")
-    text(C2015_X["summe_right"], top + 6.0, endbetrag, right=True)
-    text(C2015_X["label"], top + 30.0, "Gewählte Zahlungsart:")
+    text(x["summe_euro_split"], top - 5.0, "€")  # the real template prints "€", label and amount on three rows
+    text(x["label"], top, "Endbetrag")
+    text(x["summe_right"], top + 6.0, endbetrag, right=True)
+    text(x["label"], top + 30.0, "Gewählte Zahlungsart:")
     pdf.showPage()
     for line in TERMS_PAGE:  # a second page with terms, as in the real e-mail
         text(75.0, 60.0 + 12.0 * TERMS_PAGE.index(line), line)

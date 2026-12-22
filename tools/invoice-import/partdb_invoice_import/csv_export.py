@@ -112,6 +112,19 @@ def skipped_text(item: dict[str, Any]) -> str:
     return f"SKIPPED ({reason}) {item.get('description', '')}"
 
 
+def category_text(doc: dict[str, Any], line: dict[str, Any]) -> str:
+    """The supplier's own category text of a line: the parser's (Mouser), or for Conrad's order e-mails of 2012-2015
+    (layout C-2015) the first word of the description ("Linear-IC", "Spannungsregler"; ADR 0018, CO6 addendum).
+
+    Taken here and not in the parser, so the parser results of earlier documents stay exactly as they were."""
+    if line.get("supplier_category"):
+        return line["supplier_category"]
+    if doc.get("layout") == "C-2015":
+        words = (line.get("description") or "").split()
+        return words[0] if words else ""
+    return ""
+
+
 def rows_for_document(doc: dict[str, Any], mapping: Mapping, location: str = "") -> list[Row]:
     supplier = mapping.supplier(doc["supplier"])
     notes = document_notes(doc, supplier)
@@ -130,7 +143,7 @@ def rows_for_document(doc: dict[str, Any], mapping: Mapping, location: str = "")
                 spn=line["supplier_part_no"],
                 name=part_name(line, suggestion, footprint),
                 description=line.get("description") or "",
-                category=(mapping.supplier_category(doc["supplier"], line.get("supplier_category") or "")
+                category=(mapping.supplier_category(doc["supplier"], category_text(doc, line))
                           or mapping.category(suggestion.get("part_type") or "", description)),
                 footprint=footprint,
                 mpn=(line.get("mf_part_no") or "").strip(),

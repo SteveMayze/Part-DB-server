@@ -129,6 +129,8 @@ skip_keywords:
     - NiMH
     - Kufu Schr               # screws
     - Befestigungssatz        # Raspberry Pi mounting kit
+    - Software                # a software licence (2014 e-mail; owner, CO5 Q5)
+    - Presszange              # crimping tool (2015 e-mail; owner, CO5 Q5)
 
 # Used when no type (or more than one) is found. Part-DB needs a category for every part.
 # The supplier's own category text -> category, checked before everything above, per supplier; the first word of the
@@ -149,6 +151,12 @@ supplier_categories:
     Stecker: Connectors->Other              # USB-Stecker
     Anschlüsse: Connectors->Other           # XLR-Anschlüsse
     Entwicklungsboards: Development Boards
+  # Conrad: only the order e-mails of 2012-2015 (layout C-2015) give a category text, the first word of the
+  # description; without this an LED driver IC would land in LEDs (owner, CO5 Q4; ADR 0018, CO6 addendum).
+  Conrad:
+    Linear-IC: Semiconductors->ICs
+    Spannungsregler: Semiconductors->ICs
+    Pfostenverbinder: Connectors->Pin headers   # owner: pin headers, not Connectors->Other
 
 fallback_category: Unsorted
 

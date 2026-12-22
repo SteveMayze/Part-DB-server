@@ -387,3 +387,147 @@ def test_2015_mpn_names_the_part(api, fake, tmp_path):
     rows = [a.row for a in plan.documents[0].actions]
     assert [r.mpn for r in rows] == ["TST100022", "TSTL-2R2M", "", ""]
     assert rows[0].name == "TST100022" and [a.kind for a in plan.documents[0].actions] == [NEW] * 4
+
+
+# --------------------------------------------------------------------------- 2012-2015 template (ADR 0018, CO6 addendum)
+
+C2012 = dict(items=fx.c2012_items(), rows_before_shipping=[("Gewährter Rabatt durch|den Gutschein", "-7,50")],
+             vat="7,24", endbetrag="45,35", received="10.07.2015 09:00:00")
+
+
+def c2012(**override):
+    return parse(fx.make_layout_c2015_pdf(**{**C2012, **override}))
+
+
+def rows_of(doc):
+    from partdb_invoice_import.csv_export import rows_for_document
+    doc = {**doc, "supplier": "Conrad Electronic SE", "file_name": "x.pdf"}
+    return rows_for_document(apply_skip_list(doc, load_mapping()), load_mapping())
+
+
+@pytest.mark.parametrize("delivery", ["Lieferung in 2 bis 3 Tagen", "Auf Lager", "sofort lieferbar"])
+def test_2012_known_delivery_texts(delivery):
+    doc = parse(fx.make_layout_c2015_pdf(delivery=delivery))
+    assert doc["warning_codes"] == [] and len(doc["lines"]) == 4
+    assert not [n for n in doc["notes"] if n.startswith("Lieferzeile")]
+
+
+def test_2012_unknown_delivery_text_is_read_with_a_note():
+    doc = parse(fx.make_layout_c2015_pdf(delivery=["Lieferung in 1 bis 3 Tagen", "Versand ab Testlager", "Auf Lager",
+                                                   "sofort lieferbar"]))
+    assert len(doc["lines"]) == 4 and doc["warning_codes"] == []
+    assert "Lieferzeile nicht erkannt: Versand ab Testlager" in doc["notes"]
+
+
+def test_2012_item_without_delivery_row_is_refused():
+    assert refused(lambda: parse(fx.make_layout_c2015_pdf(delivery=["Lieferung in 1 bis 3 Tagen", "", "Auf Lager",
+                                                                    "Auf Lager"]))) == "CONRAD_LINE_UNREADABLE"
+
+
+def test_2012_narrow_table_with_quantity_and_unit_on_one_row():
+    items = [fx.c2015_item([("1 Stück", "1000411", "TEST-RELAIS-12VAC-SERIE-40")], "3,00", "3,00", price_row=0),
+             fx.c2015_item([("2 Stück", "1000412", "TEST-SOCKEL-SERIE-4X")], "0,50", "1,00", price_row=0)]
+    doc = parse(fx.make_layout_c2015_pdf(items=items, narrow=True, delivery="Auf Lager", vat="1,59", endbetrag="9,95",
+                                         received="20.06.2012 12:00:00"))
+    assert doc["layout"] == "C-2015" and doc["warning_codes"] == []
+    assert [(l["supplier_part_no"], l["quantity"], l["description"]) for l in doc["lines"]] == [
+        ("1000411", 1, "TEST-RELAIS-12VAC-SERIE-40"), ("1000412", 2, "TEST-SOCKEL-SERIE-4X")]
+    assert doc["charges_total"] == Decimal("5.95") and doc["gross_total"] == Decimal("9.95")
+
+
+def test_2012_wrapped_voucher_above_shipping_with_a_separate_minus():
+    doc = c2012()
+    assert doc["warning_codes"] == [] and doc["discount_total"] == Decimal("-7.50")  # not +7.50: "-" belongs to it
+    assert doc["charges_total"] == Decimal("5.95") and doc["gross_total"] == Decimal("45.35")
+    assert "Rabatt: Gewährter Rabatt durch den Gutschein -7,50 (nicht auf die Zeilen verteilt; Preise nur Richtwerte)" \
+        in doc["notes"]
+    assert c2012(endbetrag="46,35", vat="7,40")["warning_codes"] == ["CONRAD_CHECK_A"]
+
+
+def test_2012_minus_without_an_amount_is_refused():
+    pdf = fx.make_layout_c2015_pdf(**{**C2012, "rows_before_shipping": [("Gewährter Rabatt durch|den Gutschein", "-")]})
+    assert refused(lambda: parse(pdf)) == "CONRAD_LINE_UNREADABLE"
+
+
+def test_2012_meter_and_an_unknown_unit():
+    lines = c2012()["lines"]
+    assert lines[2]["quantity"] == 2 and lines[2]["description"].endswith("TFK-10 (Meter)")  # 2 = 2 metres
+    items = fx.c2012_items()
+    items[2]["rows"][1] = ("", "1000403", "Meterware")
+    described = c2012(items=items)["lines"][2]["description"]
+    assert "Meterware" in described and "(Meter)" not in described  # the description says it already
+    items[2]["rows"][2] = ("Rolle", "", "Testhersteller TFK-10")
+    assert refused(lambda: c2012(items=items)) == "CONRAD_LINE_UNREADABLE"
+
+
+def test_2012_inhalt_hyphen_and_mpn_beside_a_manufacturer():
+    lines = c2012()["lines"]
+    assert lines[0]["description"] == "Stiftleiste RM 2,54 Pole: 2 x 3 99990001 BKL Electronic"  # "Inhalt: 1 St." gone
+    assert lines[0]["mf_part_no"] == "99990001"  # BKL: the number before the name
+    assert lines[1]["description"].endswith("Ausführung 8-Digit LED-Display-Driver")  # no space after the hyphen
+    assert lines[1]["mf_part_no"] == "TST7221+"  # the word after the name
+    assert lines[2]["mf_part_no"] == ""  # no manufacturer of the list
+
+
+@pytest.mark.parametrize("text, mpn", [
+    ("Linear-IC TST1703-50/CB SOT-23A-3 Microchip Technology Ausführung REG", ""),  # neighbour has no digit
+    ("Spannungsregler Microchip Technology SOT-23-5 Testregler", ""),               # a package, not an MPN
+    ("Spannungsregler Microchip Technology 0.25A", ""),                              # a value with a unit
+    ("Linear-IC STMicroelectronics TST358 Bourns TST2R2M", ""),                     # two candidates
+    ("Linear-IC STMicroelectronics TST358IDT Gehäuseart SOIC-8", "TST358IDT"),
+    ("Fotodiode Osram Components TST 104 S", ""),                                    # "TST" has no digit
+])
+def test_2012_mpn_rule_and_its_traps(text, mpn):
+    items = [fx.c2015_item([("1", "", text), ("", "1000421", ""), ("Stück", "", "")], "1,00", "1,00", price_row=1)]
+    doc = parse(fx.make_layout_c2015_pdf(items=items, vat="1,11", endbetrag="6,95"))
+    assert doc["lines"][0]["mf_part_no"] == mpn and doc["lines"][0]["description"] == text
+
+
+def test_2012_mpn_before_n_st_still_wins():
+    lines = parse(fx.make_layout_c2015_pdf())["lines"]
+    assert [l["mf_part_no"] for l in lines] == ["TST100022", "TSTL-2R2M", "", ""]
+
+
+def test_2012_categories_and_skip_words():
+    rows = {r.spn: r for r in rows_of(c2012())}
+    assert rows["1000401"].category == "Connectors->Pin headers"
+    assert rows["1000402"].category == "Semiconductors->ICs"  # "Linear-IC" first, although it names an LED display
+    assert "1000404" not in rows and "1000405" not in rows  # Software, Presszange: no parts
+    items = [fx.c2015_item([("1", "", "LED SMD rot Testhersteller"), ("", "1000431", ""), ("Stück", "", "")],
+                           "1,00", "1,00", price_row=1),
+             fx.c2015_item([("1", "", "Spannungsregler Testhersteller TSTREG5"), ("", "1000432", ""), ("Stück", "", "")],
+                           "1,00", "1,00", price_row=1),
+             fx.c2015_item([("1", "", "Pfostenverbinder RM 2,54 Testhersteller"), ("", "1000433", ""), ("Stück", "", "")],
+                           "1,00", "1,00", price_row=1)]
+    rows = {r.spn: r.category for r in rows_of(parse(fx.make_layout_c2015_pdf(items=items, vat="1,43",
+                                                                              endbetrag="8,95")))}
+    assert rows == {"1000431": "Optoelectronics->LEDs", "1000432": "Semiconductors->ICs",
+                    "1000433": "Connectors->Pin headers"}
+
+
+def test_2012_supplier_categories_do_not_reach_other_conrad_layouts():
+    rows = rows_of(parse(fx.make_layout_c_pdf(lines=fx.confirmation_lines(items=item(
+        1, "Stück", "1000441", "Linear-IC TEST-LED-DRIVER", "EUR 1.00", "EUR 1.00"),
+        totals=["Versandkosten EUR 0.00", "Gesamtpreis EUR 1.00"]))))
+    assert rows[0].category == "Optoelectronics->LEDs"  # 2016-2020 template: first word not used
+
+
+def test_2012_table_continuing_on_the_next_page_is_refused():
+    with pytest.raises(ParserError) as caught:
+        parse(fx.make_layout_c2015_pdf(continue_after=2))
+    assert caught.value.code == "CONRAD_LINE_UNREADABLE" and "nächsten Seite" in str(caught.value)
+    with pytest.raises(ParserError) as caught:
+        parse(fx.make_layout_c2015_pdf(continue_after=4))  # all items on page 1, the totals on page 2
+    assert caught.value.code == "CONRAD_LINE_UNREADABLE" and "nächsten Seite" in str(caught.value)
+
+
+def test_2016_table_continuing_on_the_next_page_is_refused():
+    lines = fx.confirmation_lines(totals=["Versandkosten EUR 0.00"])
+    with pytest.raises(ParserError) as caught:
+        parse(fx.make_layout_c_pdf(lines=lines, extra_pages=[["Gesamtpreis EUR 16.04"]]))
+    assert caught.value.code == "CONRAD_LINE_UNREADABLE" and "nächsten Seite" in str(caught.value)
+
+
+def test_terms_pages_do_not_look_like_a_continued_table():
+    lines = fx.confirmation_lines(totals=["Versandkosten EUR 0.00", "Summe EUR 16.04"])
+    assert refused(lambda: parse(fx.make_layout_c_pdf(lines=lines))) == "CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN"
