@@ -139,3 +139,12 @@ total split over two lines), the unit `Pack`, descriptions ending in `<MPN> 1 St
 7. **Q4:** no further samples (owner).
 8. **Q5** (owner): new error `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN` for a Conrad order e-mail whose totals block is
    neither `Gesamtpreis` nor `Endbetrag`; the web app's refusal page gives a hint that fits it.
+
+## Addendum 2026-12-20 (CO4 accepted, the 2015 template)
+
+- **Accepted** by the owner after a real `apply` of the 2015 e-mail on the Mac against the live Part-DB (PR #28
+  merged): 5 parts created, 1 line `SKIPPED (exists)`. A read-only check showed for the new parts the document tag,
+  the planned stock and net price and one private copy of the e-mail each; the two parts with an MPN carry it and are
+  named after it; `kΩ` is written correctly; both packs end in "(Pack)". The existing part kept its own price and got
+  no tag and no attachment.
+- The plan `docs/prompts/CONRAD-CONFIRMATION-2015.md` is complete.
