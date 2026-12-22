@@ -56,12 +56,21 @@ ink, smoke detectors, tools, test leads, batteries, ...) are not imported. Refus
 with the Conrad invoice of the same order (`CONRAD_CONFIRMATION_HAS_INVOICE`: the invoice wins, leave the e-mail out).
 For the e-mails use `plan`/`apply` only, not `csv` (the CSV cannot skip existing parts, see below).
 
-The oldest e-mails (2015) use another template (layout `C-2015`, ADR 0018 2015 addendum): amounts as `€ 0,40`, totals
-`Versandkostenpauschale`, `Mehrwertsteuer`, `Endbetrag`, and rows spread over several text lines. It is read from word
-positions: one block per item up to its `Lieferung ...` row. `Mehrwertsteuer` is already in the prices; it only checks
-the assumed 19 % (warning `CONRAD_CHECK_F`). The unit `Pack` is handled like `Set(s)` (` (Pack)` added). A trailing
+The oldest e-mails (June 2012 to September 2015) use another template (layout `C-2015`, ADR 0018 2015 and CO6
+addenda): amounts as `€ 0,40`, totals `Versandkostenpauschale`, `Mehrwertsteuer`, `Endbetrag`, and rows spread over
+several text lines. It is read from word positions: items are told apart by the vertical gap, and each is followed by
+a delivery row (`Lieferung ...`, `Auf Lager`, `sofort lieferbar`; another text is read and shown as a note). The
+totals start at the first row aligned with their labels, so a voucher above the shipping row (`Gewährter Rabatt durch
+den Gutschein`, wrapped, with the minus sign apart) is read as a discount. A table that runs on to a second page is
+refused (`CONRAD_LINE_UNREADABLE`), never read in part. `Mehrwertsteuer` is already in the prices; it only checks
+the assumed 19 % (warning `CONRAD_CHECK_F`). The units `Pack` and `Meter` are handled like `Set(s)` (` (Pack)`, ` (Meter)` added unless the description says
+so; 2 metres = stock 2). A trailing
 `1 St.` (one item) is dropped from the description, and the word before `N St.` is written as manufacturer part
-number (so the part is named after it). An order e-mail whose totals block is neither `Gesamtpreis` nor `Endbetrag`
+number (so the part is named after it); `Inhalt: 1 St.` is dropped as a whole. Without such an ending, the word
+beside a known manufacturer name is the MPN, if it looks like one and is no package or value (`MANUFACTURERS_2015` in
+`conrad.py`). A row ending in a hyphen joins the next without a space. The description's first word is this
+template's own category text: `Linear-IC` and `Spannungsregler` go to `Semiconductors->ICs`, `Pfostenverbinder` to
+`Connectors->Pin headers` (`supplier_categories: Conrad:` in the mapping). An order e-mail whose totals block is neither `Gesamtpreis` nor `Endbetrag`
 is refused with `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`.
 
 ## Set up and test

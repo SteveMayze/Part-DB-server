@@ -148,3 +148,43 @@ total split over two lines), the unit `Pack`, descriptions ending in `<MPN> 1 St
   named after it; `kΩ` is written correctly; both packs end in "(Pack)". The existing part kept its own price and got
   no tag and no attachment.
 - The plan `docs/prompts/CONRAD-CONFIRMATION-2015.md` is complete.
+
+## Addendum 2026-12-22 (CO5/CO6: the e-mails of 2012 to 2015)
+
+Plan: `docs/prompts/CONRAD-CONFIRMATIONS-2012-2015.md`. Findings: `docs/fork/invoice-import/conrad-order-confirmations.md`
+(section "The e-mails of 2012 to 2015"). Nine more e-mails (June 2012 to July 2015) use the `C-2015` template. Three
+were refused (other delivery texts, a wrapped voucher above the shipping row, the unit `Meter`), and the six that were
+read had silent weaknesses.
+
+1. **Design (Claude's CO5 proposal, accepted with the owner's answers):** inside the 2015 reader only, items are told
+   apart by the vertical gap (more than 15 pt). Each item is followed by a one-row delivery group: `Lieferung ...`,
+   `Auf Lager` and `sofort lieferbar` are known, and another text is read and shown as a parser note. An item
+   without one is still refused. The totals start at the first row whose leftmost word is a text at the x position of
+   the totals labels. Rows of a wrapped label (12 pt or less apart) are joined, and a separate `-` makes its nearest
+   amount negative. Unknown units, unknown totals rows and amounts without a label are still refused. The layout name
+   stays `C-2015`.
+2. **Q1 `Meter`** (owner): like `Pack` and `Set(s)`: the ordered number is the stock (2 = 2 metres), and ` (Meter)` is
+   added unless the description says "meter" (`Meterware`).
+3. **Q2 MPN without `N St.`** (owner): the word beside a known manufacturer name (a short list in `conrad.py`; before
+   the name for BKL Electronic, after it for the others). It is taken if it looks like an MPN and is neither a
+   package nor a value with a unit. If none or more than one fits, it stays empty. 7 of the 10 sample lines.
+4. **Q3** (owner): `Inhalt: 1 St.` is removed as a whole. `Inhalt: N St.` with N above 1 stays, as in CO4.
+5. **Q4 categories** (owner): this template's first word is the line's own category text. `supplier_categories:
+   Conrad:` maps `Linear-IC` and `Spannungsregler` to `Semiconductors->ICs`, and `Pfostenverbinder` to
+   `Connectors->Pin headers` (owner: not `Connectors->Other`). It is checked before the "LED" keyword. **Deviation
+   from the CO5 wording:** the first word is taken when the rows are built (`csv_export.category_text`), not
+   written into the parser result. Otherwise the parser result of the September 2015 e-mail would have changed,
+   against the acceptance rule. The rows are the same either way.
+6. **Q5 skip list** (owner): `Software` and `Presszange` added to the `Conrad` list.
+7. **Q6 footprints** (owner): `SOT-23-5` -> `SOT-23` and the packages that are not recognised are left for a
+   separate small change; `describe.py` is not touched by CO6.
+8. **Q8 table on page 2** (owner): refused with `CONRAD_LINE_UNREADABLE` and a message that the table continues on
+   the next page. This applies to both templates, when a later page holds a totals line (`Endbetrag`,
+   `Versandkostenpauschale`, or a whole `Gesamtpreis <amount>` line). Before CO6 such an e-mail got
+   `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`.
+9. **Hyphen at a row end:** joined without a space (`LED-Display-Driver`).
+10. **Part E** (owner): no reader for the e-mails of 2008 to 2011. They are in `local/samples/Conrad/not-for-import/`
+    and are refused. The owner adds the few wanted parts by hand.
+11. **Regression (CO6):** against the CO5 baseline, the parser results, rows and skips of the 97 other Conrad files
+    (53 invoices, 37 confirmations and the 7 refusals) are identical. In the six files that were read before CO6,
+    4 rows changed, all from the decisions above. Existing golden files are unchanged. New: `conrad-layout-c2012.csv`.

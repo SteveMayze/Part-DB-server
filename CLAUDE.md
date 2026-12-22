@@ -218,6 +218,11 @@ Rules:
   money format; `Mehrwertsteuer` only checks the 19 %; `Pack` like `Set(s)`; `1 St.` removed; the word before
   `N St.` becomes the MPN; new error for an unknown template. See ADR 0018, 2015 addendum.
 - 2026-12-20: CO4 accepted (owner's real apply of the 2015 e-mail: 5 parts, 1 existing skipped). See ADR 0018.
+- 2026-12-22: Conrad e-mails of 2012-2015 (CO5/CO6): items split by position (delivery rows `Auf Lager`,
+  `sofort lieferbar`; unknown text read as a note), a wrapped voucher above the shipping row read with its sign, unit
+  `Meter` like `Pack`, `Inhalt: 1 St.` removed, MPN beside a known manufacturer, `Linear-IC`/`Spannungsregler` ->
+  ICs and `Pfostenverbinder` -> Pin headers, `Software`/`Presszange` skipped, a table running on to page 2 refused;
+  footprints left for a later change; no reader for the 2008-2011 e-mails. See ADR 0018, CO6 addendum.
 
 ## 9. Status (close-outs `docs/prompts/CLOSEOUT-2026-12-05.md` and `CLOSEOUT-2026-12-10.md`)
 

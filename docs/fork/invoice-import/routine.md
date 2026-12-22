@@ -182,11 +182,19 @@ these e-mails for orders **up to and including 2020-07-20**. A one-off job: do i
      invoice wins (it shows what was delivered and billed). Leave the e-mail out.
    - `CONRAD_CONFIRMATION_AFTER_CUTOFF`: an order after 2020-07-20. Conrad sent a PDF invoice for it: import that.
    - `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`: an order e-mail in a template the tool does not know (all known ones,
-     2015 to 2020, are read). Keep the file; Claude can teach the reader its template.
+     2012 to 2020, are read). Keep the file; Claude can teach the reader its template.
+   - `CONRAD_LINE_UNREADABLE` with "läuft auf der nächsten Seite weiter": the order table of the e-mail continues on a
+     second page, which the tool does not read. Keep the file and tell Claude. Other `CONRAD_LINE_UNREADABLE`
+     messages name the row that could not be read (an unknown unit or totals row, for example).
+   - The e-mails of 2008 to 2011 (order receipts "Zugangsbestätigung", dispatch notices "Ausgangsbestätigung") are not
+     read (owner, CO5): add the few wanted parts by hand.
    - An e-mail whose invoice was imported in an earlier batch is **not** refused (Part-DB does not know order
      numbers), but all its lines then show `SKIPPED (exists: ...)`, so applying it changes nothing.
 5. **Apply** as in step 3 above, then find, enrich and review the new parts as usual (steps 4-6). The parts'
    comment says "order confirmation".
+   For a template the tool learnt recently (2012-2015, CO6), apply **one** e-mail first, check its parts in Part-DB
+   (name, MPN, description, category, stock, price, attachment), then apply the rest. A `NOTE: Lieferzeile nicht
+   erkannt: ...` in the plan means a delivery text the tool has not seen before; the line itself is read.
 
 Do not use the CSV route for these e-mails: it cannot see Part-DB, so it would create parts you already have.
 

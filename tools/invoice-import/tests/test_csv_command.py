@@ -46,6 +46,9 @@ DOCUMENTS = {
     "conrad-layout-b": discount_doc,
     "conrad-layout-c": lambda: fx.make_layout_c_pdf(),
     "conrad-layout-c2015": lambda: fx.make_layout_c2015_pdf(),
+    "conrad-layout-c2012": lambda: fx.make_layout_c2015_pdf(  # the 2012-2015 cases of CO6 (ADR 0018)
+        items=fx.c2012_items(), rows_before_shipping=[("Gewährter Rabatt durch|den Gutschein", "-7,50")],
+        vat="7,24", endbetrag="45,35", received="10.07.2015 09:00:00"),
     "reichelt-order": reichelt_doc,
     "digikey-d3": lambda: dx.make_invoice_pdf(dx.standard_lines(), layout="D3"),
     "elv-e2": lambda: ex.make_invoice_pdf(ex.standard_lines()),
@@ -124,7 +127,9 @@ def test_several_documents_in_one_csv(tmp_path):
     pdfs = [_write(tmp_path, n, DOCUMENTS[n]()) for n in sorted(DOCUMENTS)]
     out = tmp_path / "all.csv"
     assert _run(["csv", *pdfs, "--out", out]) == 0
-    assert len(_read(out)) == 2 + 2 + 3 + 4 + 4 + 4 + 2 + 3  # Conrad A, B (bag skipped), C, C-2015, Reichelt, DigiKey, ELV (kit, power supply out), Mouser
+    # Conrad A, B (bag skipped), C, C-2015, C-2012 (licence and tool skipped), Reichelt, DigiKey, ELV (kit, power
+    # supply out), Mouser
+    assert len(_read(out)) == 2 + 2 + 3 + 4 + 3 + 4 + 4 + 2 + 3
 
 
 # --------------------------------------------------------------------------- safety
