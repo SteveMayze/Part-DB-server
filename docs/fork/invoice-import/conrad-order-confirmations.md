@@ -169,3 +169,193 @@ refused for a same-run invoice.
    button-cell holder is hit).
 5. **Refusal text:** approved. `CONRAD_UNSUPPORTED_DOCUMENT_TYPE` no longer quotes the first line of page 1 when it is
    not a known document title; the code stays.
+
+## The e-mails of 2012 to 2015: findings and design (CO5, 2026-12-22)
+
+Phase CO5 of `docs/prompts/CONRAD-CONFIRMATIONS-2012-2015.md`. No code was changed. All figures were read with
+pdfplumber in the tool's own venv, using the tool's own extraction settings. Samples are named by month and year
+only. No order or article number, amount, order time or article line is recorded here.
+
+### Samples
+
+- `local/samples/Conrad/2008-2015/` now holds the **nine** order confirmations: June 2012, May 2014, March 2015 (4),
+  April 2015, June 2015 and July 2015. Together they have 27 lines. The September 2015 e-mail of CO3/CO4 stays in
+  `pre-2020/`.
+- The seven e-mails of part E (two order receipts of September 2008, four dispatch notices of 2008 to 2010 and one
+  private e-mail of December 2011) were moved to `local/samples/Conrad/not-for-import/` (ADR 0013). All seven are
+  refused today with `CONRAD_UNSUPPORTED_DOCUMENT_TYPE`. The message reads "Titel nicht erkannt" and quotes nothing
+  from the document.
+- `make test-samples` after the move: **3 failed** (the June 2012, May 2014 and July 2015 files) and 207 passed.
+  The seven files of part E pass as refused.
+
+### A. Why files are refused: confirmed
+
+| Point | Finding |
+|---|---|
+| A1 delivery row | Confirmed. June 2012 prints `Auf Lager` (3 items) and May 2014 prints `sofort lieferbar` (1). The refusal text is `ohne 'Lieferung'-Zeile`. Geometry is identical in all ten e-mails of the template (the nine and September 2015): rows inside an item are **5.5 pt** apart, and the delivery row and the next item follow **20.3 pt** later. The totals block starts **40.7 pt** below the last delivery row. Inside the totals, label rows are 20.3 or 40.7 pt apart. The only exception is the two rows of the wrapped voucher label, **11.0 pt** apart. |
+| A2 voucher | Confirmed (July 2015). The label `Gewährter Rabatt durch` / `den Gutschein` stands above `Versandkostenpauschale`, and its rows are 11 pt apart. `-` and `€` are separate words on the first row, and the number is alone on the second. The label rows start at the x position of `Versandkostenpauschale`, left of the `einzel` limit, so `column()` calls them `desc`. The refusal is the same `ohne 'Lieferung'-Zeile`: the voucher rows are left over as an item without a delivery row. |
+| A3 `Meter` | Confirmed: one line (ribbon cable). Its description already says `Meterware`. |
+| A4 narrow 2012 table | Confirmed. The column limits are about 48 pt further left (`Einzelpreis` and `Summe`), and so are the totals labels. Quantity, unit, article number, description and both prices are on the item's one row. The columns from the table head place every word correctly. |
+
+### B. Read without a warning, but not right: confirmed
+
+Counted over the 27 lines once all nine are read (proof of concept, below):
+
+| Point | Finding |
+|---|---|
+| B5 dangling `Inhalt:` | 3 lines (March 2015: 1, July 2015: 2). In one of them `Inhalt: 1` and `St.` sit on different rows. The current rule still reaches it, because the rows are joined first. |
+| B6 MPN | 11 lines get an MPN today. **10** name one that is not taken: the word before `N St.` is `Inhalt:` (3), or the description has no `N St.` ending (7). 6 name none (3 in 2012, a carbon-film resistor, the licence, the crimping tool). **New:** 1 line prints two MPNs separated by ` / `, and the word before `1 St.`, the second one, is taken. Both name the same part, so this is harmless. |
+| B7 category | The LED driver IC lands in `Optoelectronics->LEDs` (1). `Linear-IC` (2) and `Spannungsregler` (1) fall to `Unsorted`. Also `Unsorted` and not covered by Q4: a ribbon-cable connector (`Pfostenverbinder`), the ribbon cable, and the three 2012 lines, which use Conrad's short catalogue names (relay, relay socket, retaining clip). A photodiode goes to `Semiconductors->Diodes`, which is acceptable. |
+| B8 hyphen | Confirmed (1 line, `...-Display-` / `Driver`). |
+| B9 footprint | Confirmed: `SOT-23-5` becomes `SOT-23` (1 line here). In `pre-2020/` there are 2 more `SOT-23-5` lines and 1 `SOT-223-3`, and also 1 `TO-252-3` that becomes `TO-252`. The invoices have 1 `SOT-223-3`. Not recognised at all (no footprint, no error): `SO-24L`, `SOT-23A-3` and `Micro3` in the nine, plus 2 lines in `pre-2020/` and 4 in invoices (`TQFP32`, `SOD-123`, `TO 220`, `0207`). |
+| B10 no parts | Confirmed: the software licence (May 2014) and the crimping tool (July 2015). `Software` and `Presszange` occur in no line of the other 90 samples (checked on lines and skipped lines). |
+
+### C. Checked, nothing to do: confirmed
+
+- Nine different order numbers. None of them is in `pre-2020/` or among the order numbers that the 16 layout-B
+  invoices show. No `BE-` document number collides. The 27 lines have 27 different articles. One article is also on
+  a confirmation of 2016 (`SKIPPED (exists)` if that one was applied).
+- Totals: in all nine, lines + shipping + voucher = `Endbetrag` (check a), and the printed `Mehrwertsteuer` is 19 %
+  of it within one cent (check f).
+- Invoices: all 53 are read without warnings (37 layout A, 16 layout B). The 37 confirmations in `pre-2020/` are read
+  without warnings (36 `C`, 1 `C-2015`).
+
+### D. Proof of concept: confirmed
+
+A throw-away reader, patched in at run time and not in the repository: items split by the vertical gap (more than
+15 pt), the three delivery texts, `Meter` accepted, the totals area starting at the first row aligned with the
+totals labels, wrapped label rows joined (11 pt or less), and `-` attached to the nearest amount. With it, **all nine
+are read with no warnings**, and the voucher comes out as a discount of the right sign. The results of **all 97 other
+Conrad files** (53 invoices, 37 confirmations and the 7 refusals of part E) were identical to the baseline: parser
+result, rows and skips.
+
+### Baseline for CO6
+
+`local/co5/baseline/baseline.json` (not tracked) holds, for each of the 106 Conrad files, the SHA-256 of the file,
+the parser result or the refusal code, and the rows (name, category, footprint, MPN, amount, price) and skips after
+the default mapping. It was taken with the code of `deploy` after CO4 and the files in their new folders.
+`local/co5/poc/` holds the same for the proof of concept.
+
+### More findings over all 99 (not reported by any check)
+
+Counts only. Invoice findings are reported, not fixed (out of scope unless the owner says otherwise).
+
+| Kind | Invoices (137 rows) | `pre-2020/` (66 rows) | The nine (27 lines) |
+|---|---|---|---|
+| Footprint loses its pin suffix (`SOT-23-5`, `SOT-223-3`, `TO-252-3`) | 1 | 4 | 1 |
+| Package in the description but no footprint (pattern missing) | 4 | 2 | 3 |
+| Known part type written in a short form, so it lands in `Unsorted` (`MET.-WID.`, `SMD-WIDERST.`, `Keramikkond.`, `INDUKTIVITAET`, `TRANS.`, `ELKO`, `Buchsenl.`, ...) | 11 | 5 | 3 (`Linear-IC`, `Spannungsregler`) |
+| `Preis / 1.000 ST` stays in the description, and so in the part name | 4 | - | - |
+| Description of 39-40 characters: Conrad's own cut, not the tool's | 22 | 20 | - |
+| Two MPNs printed, the second one taken | - | - | 1 |
+| Non-parts not on the skip list (computer accessories, storage, household, hardware) | about 25 | - | 2 (Q5) |
+
+No package or value was taken as MPN in any of the 99 (the rule needs `N St.` and a digit). No description of the
+nine is cut or dangling after the proof of concept, apart from B5.
+
+### Live check (read-only `plan` of the nine)
+
+**Not done.** Part-DB could not be reached from the Mac during this session: the first `plan` got as far as reading
+parts and then timed out, and later attempts got no connection at all. So it is still open how many lines would be
+new or skipped, and whether one of the six readable files was already applied. To be repeated at the start of CO6,
+or by the owner (see the end-of-phase report). The six readable files have not been applied, as far as this session
+knows: CO4 applied only the September 2015 e-mail.
+
+### Design proposal for part A (CO6)
+
+Everything below is inside `_read_layout_c2015`. The 2016-2020 reader and layouts A and B stay untouched.
+
+1. **Body and totals.** The totals labels are the known words `Versandkostenpauschale`, `Mehrwertsteuer` and
+   `Endbetrag` on the table page. Their common x position is the totals column. The totals area starts at the first
+   row below the table head whose leftmost word is a text (not an amount, `€` or `-`) at that x position (±3 pt),
+   whichever label it is. This catches the voucher above `Versandkostenpauschale`. Item rows always start in the
+   quantity or description column, far to the left of it.
+2. **Items by position.** The body rows are grouped by vertical gap: a gap of more than 15 pt starts a new group
+   (inside an item 5.5 pt, between groups 20.3 pt). A group without article number, quantity and price is a delivery
+   row. `Lieferung ...`, `Auf Lager` and `sofort lieferbar` are dropped silently. Any other text is accepted, but
+   shown as a parser note (`Lieferzeile nicht erkannt: ...`, cut to 40 characters), so nothing disappears unseen.
+   Every other group must be one complete item, as today: exactly one article number, one quantity, a known unit and
+   one `€ amount` each in `Einzelpreis` and `Summe`. Otherwise `CONRAD_LINE_UNREADABLE`.
+3. **Totals.** Label rows at most 12 pt apart are joined into one label (`Gewährter Rabatt durch den Gutschein`). Each
+   label takes the nearest unused amount (within 12 pt of any of its rows). A `-` word belongs to its nearest amount
+   and makes it negative. Negative = discount, `Versand...` = charge, `Mehrwertsteuer` = check f, `Endbetrag` =
+   total. Any other label, or an amount left without a label, is still refused (`CONRAD_LINE_UNREADABLE`).
+4. **Units.** `Stück`, `Pack`, `Set(s)` and `Meter` (Q1). Any other unit is still refused.
+5. **Descriptions** (Q2, Q3, B8). A row that ends in `-` is joined to the next one without a space. `Inhalt: 1 St.`
+   is removed as a whole. The MPN rule of Q2 applies only when `N St.` gives none.
+6. **Layout name** stays `C-2015`. Result fields and the shared finish are unchanged, so the September 2015 result
+   and every existing golden file stay identical (shown by the proof of concept).
+7. **A table that continues on page 2** (no sample has one) must be refused, never read in part. **Today** such an
+   e-mail is refused, but with a misleading code: `_confirmation_template` finds neither `Gesamtpreis` nor
+   `Endbetrag` after the table head on the head page, so the result is `CONRAD_CONFIRMATION_TEMPLATE_UNKNOWN`. This
+   was checked with a made-up e-mail, once with only the totals on page 2 and once with the last item and the totals
+   there. Proposal (Q8): keep refusing, but when a later page holds the totals, give
+   `CONRAD_LINE_UNREADABLE` with the text "Bestellübersicht läuft auf der nächsten Seite weiter: nicht unterstützt".
+   Then the owner knows why. An unknown template keeps its own code.
+
+### Questions for the owner (CO5)
+
+Q5 (skip list) and Q7 (more samples) were answered on 2026-12-22. Claude's recommendations for the rest:
+
+- **Q1 `Meter`:** confirmed as recommended. The ordered number is the stock (2 = 2 metres). ` (Meter)` is added
+  unless the description says `Meter` (`Meterware`). In the one sample it does, so nothing is added.
+- **Q2 MPN without `N St.`:** confirmed, with one more trap. The neighbour word of a known manufacturer name is taken
+  if it looks like an MPN (`MPN_RE`) and is **not** a package (`SOT-...`, `SO-...`, the `describe.py` patterns) and
+  **not** a value with a unit (`0.25A`, `5V`, `100mm`). The left neighbour is tried for BKL, whose number comes
+  before the name, and the right one for the others. If none or both fit, the MPN stays empty. Result: 7 of the 10
+  lines. The other 3 stay empty: the photodiode (its MPN is three words), the regulator whose MPN is two words away
+  from the manufacturer (with a package in between), and the ribbon cable (its number carries a length suffix with a comma). The short list of
+  manufacturers is taken from the nine and September 2015: BKL Electronic, International Rectifier,
+  STMicroelectronics, Maxim Integrated, Microchip Technology, Osram, Samsung Electro-Mechanics, Royalohm, Kemet,
+  Panasonic, Weltron, Würth Elektronik, Bourns. The September 2015 result does not change: none of its lines without
+  an MPN names one of these.
+- **Q3 `Inhalt: 1 St.`:** confirmed. 3 lines.
+- **Q4 categories:** confirmed. The 2015 reader writes the description's first word as the line's
+  `supplier_category`, as the Mouser parser does with its own category. A new `supplier_categories: Conrad:` list
+  maps `Linear-IC` and `Spannungsregler` to `Semiconductors->ICs`. No other Conrad layout writes that field, so no
+  other result changes. Optional, for the owner: `Pfostenverbinder: Connectors->Other` in the same list (1 line).
+- **Q6 footprint `SOT-23-5`:** confirmed: a separate small change after CO6. It touches 1 line here, 4 in
+  `pre-2020/` and 1 invoice, and `describe.py` is shared by all suppliers. The packages that are not recognised
+  (`TQFP`, `SOD`, `SO-24L`, `SOT-23A`) belong in the same change.
+- **Q8 (new) page 2:** see design point 7.
+- **Part E:** please confirm: no parser for the seven e-mails of 2008 to 2011, and the wanted parts are added by hand.
+
+### Privacy finding (CLAUDE.md section 1, rule 6: the owner decides)
+
+A scan compared the tracked fork-only files with what the real Conrad samples contain: order numbers, order times,
+customer numbers, e-mail addresses, 10-digit numbers, article numbers, amounts and MPN-like words. Places are listed
+here without their values. **No** order number, customer number, invoice number, e-mail address, name or postal
+address was found.
+
+| File | What | Known before CO5 |
+|---|---|---|
+| `tools/invoice-import/tests/conrad_fixtures.py`, `make_layout_c2015_pdf` | the default `received` is the real order time of the September 2015 e-mail | yes |
+| same file, `c2015_standard_items` | the four unit and line prices are those of the real September 2015 e-mail, and the descriptions follow its article lines with the manufacturer and MPN replaced | **new** |
+| same file, `confirmation_lines` | one 5-decimal unit price and two descriptions follow real 2018-2020 lines (prefix `TEST`) | **new** |
+| `docs/prompts/CONRAD-CONFIRMATION-2015.md`, "What a first look found" | the real line prices, VAT and final amount of the September 2015 e-mail | yes |
+| `docs/prompts/CONRAD-ORDER-CONFIRMATIONS.md`, "What a first look found" | one real article line (quantity, article number, description, prices) | yes |
+| same section | three more amounts from real e-mails (a large line price, a 5-decimal unit price, a voucher) | **new** |
+| this file, "What the e-mails look like" | the same 5-decimal unit price, as a format example | **new** |
+| `mappings/default.yaml` (comment), `tests/test_conrad_confirmations.py`, this file, `CONRAD-ORDER-CONFIRMATIONS.md` | the article number of Conrad's customer card, the same for every customer | yes (CO0, intended) |
+| ADR 0018 and this file | small amounts used as format examples (`0,33 €`, `EUR 0.51`, `€ 0,40`) that also occur in real e-mails | low risk |
+
+Claude's recommendation: replace the values in the fixture (time and prices) and in the two prompt files with
+made-up ones in CO6 or in a small separate PR. The tests must still pass, and the golden files are unaffected. The
+values stay in the history unless the owner rewrites it. They identify an order only together with Conrad's records,
+not by themselves. Rewriting the history of a published branch is the owner's decision (rule 1.6). This document
+does not repeat any of the values.
+
+### Owner's answers (2026-12-22, after CO5)
+
+- **Q1 `Meter`:** approved as recommended.
+- **Q2 MPN without `N St.`:** approved, including the exclusion of values with a unit (7 of the 10 lines).
+- **Q3 `Inhalt: 1 St.`:** approved: the whole phrase is removed.
+- **Q4 categories:** approved: `Linear-IC` and `Spannungsregler` go to `Semiconductors->ICs`. **Changed by the owner:**
+  `Pfostenverbinder` goes to `Connectors->Pin headers` (the existing category of that name), not to
+  `Connectors->Other`.
+- **Q6 footprints:** approved: a separate small change after CO6, together with the package names that are not
+  recognised.
+- **Q8 table on page 2:** approved: still refused, with a message that the table continues on the next page.
+- **Part E:** confirmed: no reader for the seven e-mails of 2008 to 2011; the owner adds the wanted parts by hand.
+
+These answers go into ADR 0018 and the CLAUDE.md decisions log in CO6, step 1.
